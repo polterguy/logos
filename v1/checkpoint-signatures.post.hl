@@ -1,0 +1,17 @@
+/*
+ * Records a member's signature over a pending checkpoint, ratifying it once strictly more
+ * than half of the members in its snapshot signed. See SPEC.md 5.
+ */
+.arguments
+   checkpoint:string
+   member:string
+   signature:string
+   delegate:string
+
+semaphore:logos
+   sqlite.connect:logos
+      execute-file:/modules/logos/lib/writable.hl
+      add:x:+
+         get-nodes:x:@.arguments/*
+      execute-file:/modules/logos/lib/checkpoint-sign.hl
+      return-nodes:x:-/*

@@ -1,0 +1,9 @@
+/*
+ * Validates that [value] is a base64 P-256 SubjectPublicKeyInfo, which is always 91 bytes and always
+ * starts with the same 27 byte header.
+ */
+.arguments
+   value:string
+validators.mandatory:x:@.arguments/*/value
+validators.regex:x:@.arguments/*/value
+   regex:"^MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE[A-Za-z0-9+/]{86}==$"

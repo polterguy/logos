@@ -1,0 +1,33 @@
+/*
+ * Test client helper: builds, signs and submits a transfer of [amount] from [sender] to [recipient] in
+ * [economy], signed with [private], using [nonce]. Returns the transfer's result.
+ */
+.arguments
+   economy:string
+   private:string
+   sender:string
+   recipient:string
+   amount:string
+   nonce:string
+.payload
+set-value:x:@.payload
+   execute-file:/modules/logos/lib/canonical.hl
+      fields
+         amount:x:@.arguments/*/amount
+         economy:x:@.arguments/*/economy
+         nonce:x:@.arguments/*/nonce
+         recipient:x:@.arguments/*/recipient
+         sender:x:@.arguments/*/sender
+         type:transfer
+.signature
+set-value:x:@.signature
+   execute-file:/modules/logos/tests/helpers/sign.hl
+      payload:x:@.payload
+      key:x:@.arguments/*/private
+execute-file:/modules/logos/lib/transfer.hl
+   sender:x:@.arguments/*/sender
+   recipient:x:@.arguments/*/recipient
+   amount:x:@.arguments/*/amount
+   nonce:x:@.arguments/*/nonce
+   signature:x:@.signature
+return-nodes:x:-/*

@@ -1,0 +1,180 @@
+/*
+ * Records a voting member's signed yes or no vote on a pending proposal, see SPEC.md 2.5. Executes the
+ * proposal in the same transaction once strictly more than half of the voting members voted yes, or
+ * marks it rejected once that can no longer happen.
+ *
+ * Runs on the caller's open [sqlite.connect], and inside the caller's transaction or lock where
+ * it writes; it never opens a connection itself.
+ */
+.arguments
+   proposal:string
+   member:string
+   vote:string
+   signature:string
+validators.mandatory:x:@.arguments/*/proposal
+validators.regex:x:@.arguments/*/proposal
+   regex:"^[0-9a-f]{64}$"
+validators.mandatory:x:@.arguments/*/vote
+validators.enum:x:@.arguments/*/vote
+   .:yes
+   .:no
+validators.mandatory:x:@.arguments/*/signature
+execute-file:/modules/logos/lib/key.hl
+   value:x:@.arguments/*/member
+execute-file:/modules/logos/lib/economy.hl
+.economy
+add:x:@.economy
+   get-nodes:x:@execute-file/*
+
+.payload
+set-value:x:@.payload
+   execute-file:/modules/logos/lib/canonical.hl
+      fields
+         economy:x:@.economy/*/id
+         member:x:@.arguments/*/member
+         proposal:x:@.arguments/*/proposal
+         type:vote
+         vote:x:@.arguments/*/vote
+execute-file:/modules/logos/lib/verify.hl
+   payload:x:@.payload
+   key:x:@.arguments/*/member
+   signature:x:@.arguments/*/signature
+
+// The proposal must exist, be pending, be unexpired, and target the current membership.
+sqlite.read
+   table:proposals
+   where
+      and
+         id.eq:x:@.arguments/*/proposal
+if
+   not
+      exists:x:@sqlite.read/*
+   .lambda
+      throw:Proposal does not exist
+         public:bool:true
+         status:int:404
+.proposal
+add:x:@.proposal
+   get-nodes:x:@sqlite.read/*/*
+if
+   neq:x:@.proposal/*/status
+      .:pending
+   .lambda
+      strings.concat
+         .:"Proposal is "
+         get-value:x:@.proposal/*/status
+      throw:x:-
+         public:bool:true
+         status:int:409
+if
+   mt
+      execute-file:/modules/logos/lib/now.hl
+      get-value:x:@.proposal/*/expires
+   .lambda
+      throw:Proposal has expired
+         public:bool:true
+         status:int:409
+if
+   neq:x:@.proposal/*/membership_version
+      get-value:x:@.economy/*/membership_version
+   .lambda
+      sqlite.update
+         table:proposals
+         values
+            status:invalid
+         where
+            and
+               id.eq:x:@.proposal/*/id
+      throw:Membership changed after this proposal was created
+         public:bool:true
+         status:int:409
+
+// Only current voting members vote, and only once.
+sqlite.read
+   table:members
+   columns
+      key
+   where
+      and
+         key.eq:x:@.arguments/*/member
+if
+   not
+      exists:x:@sqlite.read/*
+   .lambda
+      throw:Only voting members can vote
+         public:bool:true
+         status:int:403
+sqlite.read
+   table:votes
+   columns
+      member
+   where
+      and
+         proposal.eq:x:@.proposal/*/id
+         member.eq:x:@.arguments/*/member
+if
+   exists:x:@sqlite.read/*
+   .lambda
+      throw:Member has already voted on this proposal
+         public:bool:true
+         status:int:409
+
+sqlite.transaction.create
+   sqlite.create
+      table:votes
+      values
+         proposal:x:@.proposal/*/id
+         member:x:@.arguments/*/member
+         vote:x:@.arguments/*/vote
+         signature:x:@.arguments/*/signature
+
+   // Majority is floor(members / 2) + 1.
+   .members
+   set-value:x:@.members
+      sqlite.scalar:select count(*) from members
+   .majority
+   set-value:x:@.majority
+      math.add
+         math.divide
+            get-value:x:@.members
+            .:long:2
+         .:long:1
+   .yes
+   set-value:x:@.yes
+      sqlite.scalar:"select count(*) from votes where proposal = @proposal and vote = 'yes'"
+         @proposal:x:@.proposal/*/id
+   .no
+   set-value:x:@.no
+      sqlite.scalar:"select count(*) from votes where proposal = @proposal and vote = 'no'"
+         @proposal:x:@.proposal/*/id
+   .status:pending
+   if
+      mte:x:@.yes
+         get-value:x:@.majority
+      .lambda
+         execute-file:/modules/logos/lib/execute-proposal.hl
+            proposal:x:@.proposal/*/id
+         set-value:x:@.status
+            .:executed
+   else-if
+      mt
+         get-value:x:@.no
+         math.subtract
+            get-value:x:@.members
+            get-value:x:@.majority
+      .lambda
+         sqlite.update
+            table:proposals
+            values
+               status:rejected
+            where
+               and
+                  id.eq:x:@.proposal/*/id
+         set-value:x:@.status
+            .:rejected
+   sqlite.transaction.commit
+yield
+   status:x:@sqlite.transaction.create/*/.status
+   yes:x:@sqlite.transaction.create/*/.yes
+   no:x:@sqlite.transaction.create/*/.no
+   required:x:@sqlite.transaction.create/*/.majority

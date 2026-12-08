@@ -1,0 +1,53 @@
+/*
+ * Makes this server a read-only replica of the LOGOS server at [source], the base URL of its
+ * API, for example "https://example.com/magic/modules/logos/v1". This server must not have an
+ * economy yet. Fetches the source's backup, verifies and restores it exactly as "restore" does,
+ * and records the source, after which this server accepts no client writes and only replays
+ * the source's ledger with "replica-sync". Root only. See SPEC.md 8.
+ */
+.arguments
+   source:string
+
+auth.ticket.verify:root
+validators.mandatory:x:@.arguments/*/source
+validators.url:x:@.arguments/*/source
+semaphore:logos
+   execute-file:/modules/logos/lib/empty.hl
+   strings.concat
+      get-value:x:@.arguments/*/source
+      .:/backup
+   http.get:x:-
+      convert:true
+   if
+      neq:x:@http.get
+         .:int:200
+      .lambda
+         strings.concat
+            .:"Source answered "
+            get-value:x:@http.get
+         throw:x:-
+            public:bool:true
+            status:int:502
+   .call
+      database:logos_restore
+      backup
+   add:x:@.call/*/backup
+      get-nodes:x:@http.get/*/content/*
+   add:x:+
+      get-nodes:x:@.call/*
+   execute-file:/modules/logos/lib/restore.hl
+   .result
+   add:x:@.result
+      get-nodes:x:@execute-file/*
+   .now
+   set-value:x:@.now
+      date.now
+   sqlite.connect:logos_restore
+      sqlite.create
+         table:replica
+         values
+            source:x:@.arguments/*/source
+            synced:x:@.now
+   execute-file:/modules/logos/lib/database-replace.hl
+      from:logos_restore
+   return-nodes:x:@.result/*

@@ -1,0 +1,64 @@
+/*
+ * Appends one entry to the ledger and moves the economy's head to it, inside the caller's transaction.
+ * [type] is the operation type, [operation] the SHA-256 of the canonical [payload], and [signatures] the
+ * canonical JSON array of authorising signatures. The entry hash commits to the economy, the sequence,
+ * the previous hash, the operation id and the SHA-256 of the signatures, see SPEC.md 3.
+ *
+ * Runs on the caller's open [sqlite.connect], and inside the caller's transaction or lock where
+ * it writes; it never opens a connection itself.
+ */
+.arguments
+   type:string
+   operation:string
+   payload:string
+   signatures:string
+execute-file:/modules/logos/lib/economy.hl
+.head
+   economy:x:@execute-file/*/id
+   previous:x:@execute-file/*/ledger_hash
+   sequence:x:@execute-file/*/sequence
+unwrap:x:@.head/*
+set-value:x:@.head/*/sequence
+   math.add
+      get-value:x:@.head/*/sequence
+      .:long:1
+
+// Hash of the signatures, then the canonical entry, then the entry's hash.
+.signatures
+set-value:x:@.signatures
+   crypto.hash.sha256:x:@.arguments/*/signatures
+.entry
+set-value:x:@.entry
+   execute-file:/modules/logos/lib/canonical.hl
+      fields
+         economy:x:@.head/*/economy
+         operation:x:@.arguments/*/operation
+         previous:x:@.head/*/previous
+         sequence:x:@.head/*/sequence
+         signatures:x:@.signatures
+.hash
+set-value:x:@.hash
+   crypto.hash.sha256:x:@.entry
+
+sqlite.create
+   table:ledger
+   values
+      sequence:x:@.head/*/sequence
+      previous:x:@.head/*/previous
+      operation:x:@.arguments/*/operation
+      type:x:@.arguments/*/type
+      algorithm:ES256
+      payload:x:@.arguments/*/payload
+      signatures:x:@.arguments/*/signatures
+      hash:x:@.hash
+sqlite.update
+   table:economy
+   values
+      sequence:x:@.head/*/sequence
+      ledger_hash:x:@.hash
+   where
+      and
+         id.eq:x:@.head/*/economy
+yield
+   sequence:x:@.head/*/sequence
+   hash:x:@.hash

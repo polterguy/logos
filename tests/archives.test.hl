@@ -1,0 +1,229 @@
+/*
+ * History archives: an archive of a ratified checkpoint verifies on its own, from genesis or
+ * from the latest squash's checkpoint, every tampered archive is rejected, and there is no
+ * archive of a pending or an already squashed checkpoint.
+ *
+ * Ledger built here: 0 genesis, 1 wallet, 2 transfer, checkpoint 1 at 2, squashed,
+ * 3 transfer, checkpoint 2 at 3. Verification uses the scratch database "logos_test_archive".
+ */
+.arguments
+execute-file:/modules/logos/tests/helpers/genesis.hl
+.founder
+add:x:@.founder
+   get-nodes:x:@execute-file/*
+execute-file:/modules/logos/tests/helpers/wallet.hl
+   economy:x:@.founder/*/economy
+.bob
+add:x:@.bob
+   get-nodes:x:@execute-file/*
+execute-file:/modules/logos/tests/helpers/transfer.hl
+   economy:x:@.founder/*/economy
+   private:x:@.founder/*/private
+   sender:x:@.founder/*/public
+   recipient:x:@.bob/*/public
+   amount:100
+   nonce:1
+execute-file:/modules/logos/tests/helpers/ratify.hl
+   signers
+      .
+         public:x:@.founder/*/public
+         private:x:@.founder/*/private
+.cp1:x:@execute-file/*/id
+unwrap:x:-
+
+
+// The archive verifies on its own, replayed from genesis.
+execute-file:/modules/logos/lib/archive.hl
+   checkpoint:x:@.cp1
+.archive
+add:x:@.archive
+   get-nodes:x:@execute-file/*
+.count
+set-value:x:@.count
+   get-count:x:@.archive/*/entries/*
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:entries in archive
+   expected:3
+   actual:x:@.count
+.call
+   database:logos_test_archive
+   archive
+add:x:@.call/*/archive
+   get-nodes:x:@.archive/*
+add:x:+
+   get-nodes:x:@.call/*
+execute-file:/modules/logos/lib/archive-verify.hl
+.verified
+add:x:@.verified
+   get-nodes:x:@execute-file/*
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:archive ends at the checkpoint
+   expected:2
+   actual:x:@.verified/*/sequence
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:archive starts at genesis
+   expected:-1
+   actual:x:@.verified/*/compacted_to
+
+
+// Tampered archives are rejected.
+.bad
+add:x:@.bad
+   get-nodes:x:@.archive/*
+remove-nodes:x:@.bad/*/target/*/signatures/*
+add:x:+/*/archive
+   get-nodes:x:@.bad/*
+execute-file:/modules/logos/tests/helpers/archive-fails.hl
+   name:unsigned target
+   contains:fewer than a majority
+   archive
+.bad
+add:x:@.bad
+   get-nodes:x:@.archive/*
+set-value:x:@.bad/*/target/*/payload
+   strings.replace:x:@.bad/*/target/*/payload
+      .:"\"sequence\":\"2\""
+      .:"\"sequence\":\"1\""
+add:x:+/*/archive
+   get-nodes:x:@.bad/*
+execute-file:/modules/logos/tests/helpers/archive-fails.hl
+   name:changed target
+   contains:Checkpoint id is not the SHA-256
+   archive
+.bad
+add:x:@.bad
+   get-nodes:x:@.archive/*
+remove-nodes:x:@.bad/*/entries/2
+add:x:+/*/archive
+   get-nodes:x:@.bad/*
+execute-file:/modules/logos/tests/helpers/archive-fails.hl
+   name:missing entry
+   contains:does not match the backup's state hash
+   archive
+.bad
+add:x:@.bad
+   get-nodes:x:@.archive/*
+set-value:x:@.bad/*/entries/2/*/payload
+   strings.replace:x:@.bad/*/entries/2/*/payload
+      .:"\"amount\":\"100\""
+      .:"\"amount\":\"999\""
+add:x:+/*/archive
+   get-nodes:x:@.bad/*
+execute-file:/modules/logos/tests/helpers/archive-fails.hl
+   name:changed entry
+   contains:Operation id is not the SHA-256
+   archive
+
+
+// Squashing deletes the entries, so the server no longer has that archive.
+execute-file:/modules/logos/lib/squash-request.hl
+   checkpoint:x:@.cp1
+.squash:x:@execute-file/*/payload
+unwrap:x:-
+.signature
+set-value:x:@.signature
+   execute-file:/modules/logos/tests/helpers/sign.hl
+      payload:x:@.squash
+      key:x:@.founder/*/private
+execute-file:/modules/logos/lib/squash-sign.hl
+   checkpoint:x:@.cp1
+   member:x:@.founder/*/public
+   signature:x:@.signature
+.e
+try
+   execute-file:/modules/logos/lib/archive.hl
+      checkpoint:x:@.cp1
+.catch
+   set-value:x:@.e
+      get-value:x:@.arguments/*/message
+execute-file:/modules/logos/tests/helpers/fails.hl
+   name:archive after squash
+   message:x:@.e
+   contains:already squashed
+
+
+// A pending checkpoint has no archive yet.
+execute-file:/modules/logos/tests/helpers/transfer.hl
+   economy:x:@.founder/*/economy
+   private:x:@.founder/*/private
+   sender:x:@.founder/*/public
+   recipient:x:@.bob/*/public
+   amount:50
+   nonce:2
+execute-file:/modules/logos/tests/helpers/ratify.hl
+   signers
+.cp2
+add:x:@.cp2
+   get-nodes:x:@execute-file/*
+.e
+try
+   execute-file:/modules/logos/lib/archive.hl
+      checkpoint:x:@.cp2/*/id
+.catch
+   set-value:x:@.e
+      get-value:x:@.arguments/*/message
+execute-file:/modules/logos/tests/helpers/fails.hl
+   name:archive of a pending checkpoint
+   message:x:@.e
+   contains:Only a ratified checkpoint
+.signature
+set-value:x:@.signature
+   execute-file:/modules/logos/tests/helpers/sign.hl
+      payload:x:@.cp2/*/payload
+      key:x:@.founder/*/private
+execute-file:/modules/logos/lib/checkpoint-sign.hl
+   checkpoint:x:@.cp2/*/id
+   member:x:@.founder/*/public
+   signature:x:@.signature
+
+
+// The next archive starts at the squash's checkpoint, with only what the squash kept before it.
+execute-file:/modules/logos/lib/archive.hl
+   checkpoint:x:@.cp2/*/id
+.archive2
+add:x:@.archive2
+   get-nodes:x:@execute-file/*
+.count
+set-value:x:@.count
+   get-count:x:@.archive2/*/entries/*
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:entries in archive after squash
+   expected:2
+   actual:x:@.count
+.call
+   database:logos_test_archive
+   archive
+add:x:@.call/*/archive
+   get-nodes:x:@.archive2/*
+add:x:+
+   get-nodes:x:@.call/*
+execute-file:/modules/logos/lib/archive-verify.hl
+.verified
+add:x:@.verified
+   get-nodes:x:@execute-file/*
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:second archive ends at its checkpoint
+   expected:3
+   actual:x:@.verified/*/sequence
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:second archive starts at the squash
+   expected:2
+   actual:x:@.verified/*/compacted_to
+
+
+// A genuine, majority-signed checkpoint of another moment is not this archive's target.
+.bad
+add:x:@.bad
+   get-nodes:x:@.archive/*
+remove-nodes:x:@.bad/*/target
+add:x:@.bad
+   get-nodes:x:@.archive2/*/target
+add:x:+/*/archive
+   get-nodes:x:@.bad/*
+execute-file:/modules/logos/tests/helpers/archive-fails.hl
+   name:another checkpoint as target
+   contains:does not match the replayed
+   archive
+
+sqlite.connections.flush
+io.file.delete:/data/logos_test_archive.db

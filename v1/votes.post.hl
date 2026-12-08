@@ -1,0 +1,17 @@
+/*
+ * Records a voting member's signed yes or no vote on a proposal, executing the proposal
+ * once strictly more than half of the voting members have voted yes. See SPEC.md, "vote".
+ */
+.arguments
+   proposal:string
+   member:string
+   vote:string
+   signature:string
+
+semaphore:logos
+   sqlite.connect:logos
+      execute-file:/modules/logos/lib/writable.hl
+      add:x:+
+         get-nodes:x:@.arguments/*
+      execute-file:/modules/logos/lib/vote.hl
+      return-nodes:x:-/*

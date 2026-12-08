@@ -1,0 +1,189 @@
+/*
+ * Replays a mint, member.add, member.remove or server.migrate [entry], see SPEC.md 7. The entry's signatures are the
+ * yes votes that approved it, so it is valid only if strictly more than half of the current voting
+ * members signed a yes vote for it, and only if it references the current membership version and
+ * this economy. Inserts the proposal and its votes, executes it through lib/execute-proposal.hl, and
+ * rolls everything back unless the new ledger head is exactly the entry's hash. The proposal's
+ * expiry is not checked, because it was checked when the votes were cast.
+ *
+ * Runs on the caller's open [sqlite.connect], inside the caller's [semaphore:logos].
+ */
+.arguments
+   entry:*
+.entry
+add:x:@.entry
+   get-nodes:x:@.arguments/*/entry/*
+.names
+switch:x:@.entry/*/type
+   case:mint
+      set-value:x:@.names
+         .:amount,economy,expires,membership_version,nonce,proposer,reason,recipient,type
+   case:member.add
+      set-value:x:@.names
+         .:economy,expires,member,membership_version,nonce,proposer,type
+   case:member.remove
+      set-value:x:@.names
+         .:economy,expires,member,membership_version,nonce,proposer,type
+   case:server.migrate
+      set-value:x:@.names
+         .:economy,expires,membership_version,nonce,proposer,server,type
+   default
+      throw:Unknown entry type
+         public:bool:true
+         status:int:400
+execute-file:/modules/logos/lib/payload.hl
+   payload:x:@.entry/*/payload
+   names:x:@.names
+.fields
+add:x:@.fields
+   get-nodes:x:@execute-file/*
+execute-file:/modules/logos/lib/replay-type.hl
+   type:x:@.fields/*/type
+   expected:x:@.entry/*/type
+   economy:x:@.fields/*/economy
+execute-file:/modules/logos/lib/key.hl
+   value:x:@.fields/*/proposer
+validators.regex:x:@.fields/*/expires
+   regex:"^[1-9][0-9]{0,11}$"
+execute-file:/modules/logos/lib/economy.hl
+.economy
+add:x:@.economy
+   get-nodes:x:@execute-file/*
+if
+   neq
+      convert:x:@.fields/*/membership_version
+         type:long
+      get-value:x:@.economy/*/membership_version
+   .lambda
+      throw:Proposal does not reference the current membership version
+         public:bool:true
+         status:int:400
+
+// The type's own rules, as lib/proposal-create.hl applies them.
+switch:x:@.entry/*/type
+   case:mint
+      execute-file:/modules/logos/lib/key.hl
+         value:x:@.fields/*/recipient
+      execute-file:/modules/logos/lib/amount.hl
+         value:x:@.fields/*/amount
+      validators.regex:x:@.fields/*/reason
+         regex:"^([0-9a-f]{64})?$"
+      sqlite.read
+         table:wallets
+         columns
+            key
+         where
+            and
+               key.eq:x:@.fields/*/recipient
+      if
+         not
+            exists:x:@sqlite.read/*
+         .lambda
+            throw:Recipient wallet does not exist
+               public:bool:true
+               status:int:400
+   case:member.add
+      execute-file:/modules/logos/lib/key.hl
+         value:x:@.fields/*/member
+      sqlite.read
+         table:wallets
+         columns
+            key
+         where
+            and
+               key.eq:x:@.fields/*/member
+      if
+         not
+            exists:x:@sqlite.read/*
+         .lambda
+            throw:Candidate wallet does not exist
+               public:bool:true
+               status:int:400
+      sqlite.read
+         table:members
+         columns
+            key
+         where
+            and
+               key.eq:x:@.fields/*/member
+      if
+         exists:x:@sqlite.read/*
+         .lambda
+            throw:Candidate is already a voting member
+               public:bool:true
+               status:int:400
+   case:member.remove
+      sqlite.read
+         table:members
+         columns
+            key
+         where
+            and
+               key.eq:x:@.fields/*/member
+      if
+         not
+            exists:x:@sqlite.read/*
+         .lambda
+            throw:Wallet is not a voting member
+               public:bool:true
+               status:int:400
+
+   case:server.migrate
+      execute-file:/modules/logos/lib/server.hl
+         value:x:@.fields/*/server
+
+// The yes votes of a majority of the current voting members.
+sqlite.read
+   table:members
+   columns
+      key
+   order:key
+   limit:-1
+.approval
+   economy:x:@.economy/*/id
+   proposal:x:@.entry/*/operation
+   signatures:x:@.entry/*/signatures
+   members
+unwrap:x:@.approval/*
+for-each:x:@sqlite.read/*
+   unwrap:x:+/*/*
+   add:x:@.approval/*/members
+      .
+         .:x:@.dp/#/*/key
+add:x:+
+   get-nodes:x:@.approval/*
+execute-file:/modules/logos/lib/approvals.hl
+
+json2lambda:x:@.entry/*/signatures
+sqlite.transaction.create
+   sqlite.create
+      table:proposals
+      values
+         id:x:@.entry/*/operation
+         type:x:@.entry/*/type
+         payload:x:@.entry/*/payload
+         proposer:x:@.fields/*/proposer
+         signature:
+         membership_version:x:@.economy/*/membership_version
+         expires:x:@.fields/*/expires
+   for-each:x:@json2lambda/*
+      sqlite.create
+         table:votes
+         values
+            proposal:x:@.entry/*/operation
+            member:x:@.dp/#/*/key
+            vote:yes
+            signature:x:@.dp/#/*/signature
+   execute-file:/modules/logos/lib/execute-proposal.hl
+      proposal:x:@.entry/*/operation
+
+   // Throwing before the commit rolls everything back.
+   if
+      neq
+         sqlite.scalar:select ledger_hash from economy
+         get-value:x:@.entry/*/hash
+      .lambda
+         throw:Replayed proposal does not produce the entry's hash
+            public:bool:true
+            status:int:400
+   sqlite.transaction.commit

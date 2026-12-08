@@ -1,0 +1,202 @@
+/*
+ * Replays one ledger [entry] from another server, as a backup or a replica's source returns it, on top
+ * of this database's ledger head, see SPEC.md 7. Trusts nothing in it: the entry must extend the head,
+ * its operation id must be the SHA-256 of its canonical payload, and its hash must be the entry hash
+ * of SPEC.md 3. The operation then runs through the same file a client's request runs through, which
+ * verifies every signature and every rule again. Proposals run through lib/replay-proposal.hl.
+ * Returns the new head's [sequence] and [hash].
+ *
+ * Every check that can fail happens before the operation's own transaction commits, so a rejected
+ * entry leaves the database as it was.
+ *
+ * Runs on the caller's open [sqlite.connect], inside the caller's [semaphore:logos].
+ */
+.arguments
+   entry:*
+.entry
+add:x:@.entry
+   get-nodes:x:@.arguments/*/entry/*
+validators.mandatory:x:@.entry/*/sequence
+validators.mandatory:x:@.entry/*/previous
+validators.mandatory:x:@.entry/*/operation
+validators.mandatory:x:@.entry/*/type
+validators.mandatory:x:@.entry/*/payload
+validators.mandatory:x:@.entry/*/signatures
+validators.mandatory:x:@.entry/*/hash
+validators.enum:x:@.entry/*/algorithm
+   .:ES256
+.sequence
+set-value:x:@.sequence
+   convert:x:@.entry/*/sequence
+      type:long
+
+// The operation id is the SHA-256 of the payload.
+crypto.hash.sha256:x:@.entry/*/payload
+if
+   neq:x:@crypto.hash.sha256
+      get-value:x:@.entry/*/operation
+   .lambda
+      throw:Operation id is not the SHA-256 of the payload
+         public:bool:true
+         status:int:400
+
+// The entry must extend this database's head, or be the genesis of an empty database.
+sqlite.read
+   table:economy
+   columns
+      id
+      sequence
+      ledger_hash
+   limit:1
+.head
+   economy:x:@.entry/*/operation
+   sequence:long:-1
+   previous:0000000000000000000000000000000000000000000000000000000000000000
+unwrap:x:@.head/*
+if
+   exists:x:@sqlite.read/*
+   .lambda
+      set-value:x:@.head/*/economy
+         get-value:x:@sqlite.read/*/*/id
+      set-value:x:@.head/*/sequence
+         get-value:x:@sqlite.read/*/*/sequence
+      set-value:x:@.head/*/previous
+         get-value:x:@sqlite.read/*/*/ledger_hash
+set-value:x:@.head/*/sequence
+   math.add
+      get-value:x:@.head/*/sequence
+      .:long:1
+if
+   or
+      neq:x:@.sequence
+         get-value:x:@.head/*/sequence
+      neq:x:@.entry/*/previous
+         get-value:x:@.head/*/previous
+   .lambda
+      strings.concat
+         .:"Entry "
+         get-value:x:@.sequence
+         .:" does not extend this ledger's head, the next entry is "
+         get-value:x:@.head/*/sequence
+      throw:x:-
+         public:bool:true
+         status:int:409
+if
+   and
+      eq:x:@.sequence
+         .:long:0
+      neq:x:@.entry/*/type
+         .:genesis
+   .lambda
+      throw:The first entry must be genesis
+         public:bool:true
+         status:int:400
+
+// The entry hash, before anything is written.
+.signatures-hash
+set-value:x:@.signatures-hash
+   crypto.hash.sha256:x:@.entry/*/signatures
+.canonical
+set-value:x:@.canonical
+   execute-file:/modules/logos/lib/canonical.hl
+      fields
+         economy:x:@.head/*/economy
+         operation:x:@.entry/*/operation
+         previous:x:@.head/*/previous
+         sequence:x:@.sequence
+         signatures:x:@.signatures-hash
+.hash
+set-value:x:@.hash
+   crypto.hash.sha256:x:@.canonical
+if
+   neq:x:@.hash
+      get-value:x:@.entry/*/hash
+   .lambda
+      throw:Entry hash does not match the entry
+         public:bool:true
+         status:int:400
+
+switch:x:@.entry/*/type
+
+   case:genesis
+      execute-file:/modules/logos/lib/payload.hl
+         payload:x:@.entry/*/payload
+         names:currency,founder,initial_supply,name,nonce,precision,symbol,type,version
+      .fields
+      add:x:@.fields
+         get-nodes:x:@execute-file/*
+      if
+         or
+            neq:x:@.fields/*/type
+               .:genesis
+            neq:x:@.fields/*/version
+               .:1
+         .lambda
+            throw:Genesis payload has the wrong type or version
+               public:bool:true
+               status:int:400
+      .signature
+      set-value:x:@.signature
+         execute-file:/modules/logos/lib/replay-signature.hl
+            signatures:x:@.entry/*/signatures
+            key:x:@.fields/*/founder
+      execute-file:/modules/logos/lib/genesis.hl
+         name:x:@.fields/*/name
+         currency:x:@.fields/*/currency
+         symbol:x:@.fields/*/symbol
+         precision:x:@.fields/*/precision
+         initial_supply:x:@.fields/*/initial_supply
+         founder:x:@.fields/*/founder
+         nonce:x:@.fields/*/nonce
+         signature:x:@.signature
+   case:wallet.create
+      execute-file:/modules/logos/lib/payload.hl
+         payload:x:@.entry/*/payload
+         names:economy,key,type
+      .fields
+      add:x:@.fields
+         get-nodes:x:@execute-file/*
+      execute-file:/modules/logos/lib/replay-type.hl
+         type:x:@.fields/*/type
+         expected:wallet.create
+         economy:x:@.fields/*/economy
+      .signature
+      set-value:x:@.signature
+         execute-file:/modules/logos/lib/replay-signature.hl
+            signatures:x:@.entry/*/signatures
+            key:x:@.fields/*/key
+      execute-file:/modules/logos/lib/wallet-create.hl
+         key:x:@.fields/*/key
+         signature:x:@.signature
+
+   case:transfer
+      execute-file:/modules/logos/lib/payload.hl
+         payload:x:@.entry/*/payload
+         names:amount,economy,nonce,recipient,sender,type
+      .fields
+      add:x:@.fields
+         get-nodes:x:@execute-file/*
+      execute-file:/modules/logos/lib/replay-type.hl
+         type:x:@.fields/*/type
+         expected:transfer
+         economy:x:@.fields/*/economy
+      .signature
+      set-value:x:@.signature
+         execute-file:/modules/logos/lib/replay-signature.hl
+            signatures:x:@.entry/*/signatures
+            key:x:@.fields/*/sender
+      execute-file:/modules/logos/lib/transfer.hl
+         sender:x:@.fields/*/sender
+         recipient:x:@.fields/*/recipient
+         amount:x:@.fields/*/amount
+         nonce:x:@.fields/*/nonce
+         signature:x:@.signature
+
+   default
+      add:x:+
+         get-nodes:x:@.arguments/*
+      execute-file:/modules/logos/lib/replay-proposal.hl
+
+yield
+   sequence:x:@.sequence
+   hash:x:@.hash

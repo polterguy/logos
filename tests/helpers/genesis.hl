@@ -1,0 +1,43 @@
+/*
+ * Test client helper: creates a founder key and the economy, with [supply] (default 1000) as initial
+ * supply. Returns [economy], [public] and [private].
+ */
+.arguments
+   supply:string
+validators.default:x:@.arguments
+   supply:1000
+execute-file:/modules/logos/tests/helpers/key.hl
+.founder
+add:x:@.founder
+   get-nodes:x:@execute-file/*
+.payload
+set-value:x:@.payload
+   execute-file:/modules/logos/lib/canonical.hl
+      fields
+         currency:Test Coin
+         founder:x:@.founder/*/public
+         initial_supply:x:@.arguments/*/supply
+         name:Test Economy
+         nonce:test-genesis-nonce-0001
+         precision:2
+         symbol:TST
+         type:genesis
+         version:1
+.signature
+set-value:x:@.signature
+   execute-file:/modules/logos/tests/helpers/sign.hl
+      payload:x:@.payload
+      key:x:@.founder/*/private
+execute-file:/modules/logos/lib/genesis.hl
+   name:Test Economy
+   currency:Test Coin
+   symbol:TST
+   precision:2
+   initial_supply:x:@.arguments/*/supply
+   founder:x:@.founder/*/public
+   nonce:test-genesis-nonce-0001
+   signature:x:@.signature
+yield
+   economy:x:@execute-file/*/economy
+   public:x:@.founder/*/public
+   private:x:@.founder/*/private

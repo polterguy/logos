@@ -1,0 +1,150 @@
+/*
+ * Sets or revokes a wallet's delegated checkpoint key, see SPEC.md 5.1. With [delegate], the
+ * [member] wallet authorises that key to sign checkpoints and squashes for it, and nothing else;
+ * without it, the member revokes its current delegate. Either is signed by the member's own key.
+ * [nonce] must be the member's current delegation nonce plus one, starting at 1, so an old
+ * delegation can never be submitted again. Returns the [delegate], null after a revocation, and
+ * the [nonce].
+ *
+ * Runs on the caller's open [sqlite.connect], inside the caller's [semaphore:logos].
+ */
+.arguments
+   member:string
+   delegate:string
+   nonce:string
+   signature:string
+execute-file:/modules/logos/lib/economy.hl
+.economy:x:@execute-file/*/id
+unwrap:x:-
+
+// Signed by the member's own key.
+execute-file:/modules/logos/lib/delegation-verify.hl
+   economy:x:@.economy
+   member:x:@.arguments/*/member
+   delegate:x:@.arguments/*/delegate
+   nonce:x:@.arguments/*/nonce
+   signature:x:@.arguments/*/signature
+
+// Only registered wallets delegate.
+sqlite.read
+   table:wallets
+   columns
+      key
+   where
+      and
+         key.eq:x:@.arguments/*/member
+if
+   not
+      exists:x:@sqlite.read/*
+   .lambda
+      throw:Wallet does not exist
+         public:bool:true
+         status:int:404
+
+// The nonce must be exactly the next one.
+sqlite.read
+   table:delegates
+   where
+      and
+         member.eq:x:@.arguments/*/member
+.current
+add:x:@.current
+   get-nodes:x:@sqlite.read/*/*
+.expected:long:1
+if
+   exists:x:@.current/*
+   .lambda
+      set-value:x:@.expected
+         math.add
+            get-value:x:@.current/*/nonce
+            .:long:1
+.nonce
+set-value:x:@.nonce
+   convert:x:@.arguments/*/nonce
+      type:long
+if
+   neq:x:@.nonce
+      get-value:x:@.expected
+   .lambda
+      strings.concat
+         .:"Wrong nonce, expected "
+         get-value:x:@.expected
+      throw:x:-
+         public:bool:true
+         status:int:409
+
+// A delegate is never a member's own key, and serves one member only.
+if
+   and
+      exists:x:@.arguments/*/delegate
+      not
+         null:x:@.arguments/*/delegate
+      neq:x:@.arguments/*/delegate
+         .:""
+   .lambda
+      if
+         eq:x:@.arguments/*/delegate
+            get-value:x:@.arguments/*/member
+         .lambda
+            throw:A wallet cannot delegate to its own key
+               public:bool:true
+               status:int:400
+      sqlite.read
+         table:delegates
+         columns
+            member
+         where
+            and
+               delegate.eq:x:@.arguments/*/delegate
+               member.neq:x:@.arguments/*/member
+      if
+         exists:x:@sqlite.read/*
+         .lambda
+            throw:This key is already another wallet's delegate
+               public:bool:true
+               status:int:409
+else
+   if
+      null:x:@.current/*/delegate
+      .lambda
+         throw:This wallet has no delegate to revoke
+            public:bool:true
+            status:int:409
+
+// A revocation stores null, so any number of wallets can be without a delegate.
+.values
+   delegate
+   nonce:x:@.nonce
+   signature:x:@.arguments/*/signature
+unwrap:x:@.values/*
+if
+   and
+      exists:x:@.arguments/*/delegate
+      not
+         null:x:@.arguments/*/delegate
+      neq:x:@.arguments/*/delegate
+         .:""
+   .lambda
+      set-value:x:@.values/*/delegate
+         get-value:x:@.arguments/*/delegate
+if
+   exists:x:@.current/*
+   .lambda
+      add:x:./*/sqlite.update/*/values
+         get-nodes:x:@.values/*
+      sqlite.update
+         table:delegates
+         values
+         where
+            and
+               member.eq:x:@.arguments/*/member
+else
+   add:x:./*/sqlite.create/*/values
+      get-nodes:x:@.values/*
+   sqlite.create
+      table:delegates
+      values
+         member:x:@.arguments/*/member
+yield
+   delegate:x:@.values/*/delegate
+   nonce:x:@.nonce

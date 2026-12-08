@@ -1,0 +1,416 @@
+/*
+ * Backups, restores and replicas: a backup restores to the same state hash, from genesis and from
+ * a squash's checkpoint, every tampered backup is rejected, and a replica follows its source.
+ *
+ * Ledger built here: 0 genesis, 1 and 2 wallets, 3 transfer, 4 member.add, 5 mint approved by both
+ * members, 6 transfer. The checkpoint covers sequence 6, so squashing it keeps entries 0 and 4.
+ * Restores go into the scratch databases "logos_test_restore" and "logos_test_replica".
+ */
+.arguments
+execute-file:/modules/logos/tests/helpers/genesis.hl
+.founder
+add:x:@.founder
+   get-nodes:x:@execute-file/*
+execute-file:/modules/logos/tests/helpers/wallet.hl
+   economy:x:@.founder/*/economy
+.bob
+add:x:@.bob
+   get-nodes:x:@execute-file/*
+execute-file:/modules/logos/tests/helpers/wallet.hl
+   economy:x:@.founder/*/economy
+.carol
+add:x:@.carol
+   get-nodes:x:@execute-file/*
+execute-file:/modules/logos/tests/helpers/transfer.hl
+   economy:x:@.founder/*/economy
+   private:x:@.founder/*/private
+   sender:x:@.founder/*/public
+   recipient:x:@.bob/*/public
+   amount:300
+   nonce:1
+execute-file:/modules/logos/tests/helpers/propose.hl
+   economy:x:@.founder/*/economy
+   private:x:@.bob/*/private
+   proposer:x:@.bob/*/public
+   type:member.add
+   member:x:@.bob/*/public
+   membership_version:1
+   nonce:backup-test-nonce-0001
+.proposal:x:@execute-file/*/id
+unwrap:x:-
+execute-file:/modules/logos/tests/helpers/vote.hl
+   economy:x:@.founder/*/economy
+   private:x:@.founder/*/private
+   member:x:@.founder/*/public
+   proposal:x:@.proposal
+   vote:yes
+execute-file:/modules/logos/tests/helpers/propose.hl
+   economy:x:@.founder/*/economy
+   private:x:@.carol/*/private
+   proposer:x:@.carol/*/public
+   type:mint
+   recipient:x:@.carol/*/public
+   amount:500
+   membership_version:2
+   nonce:backup-test-nonce-0002
+.proposal:x:@execute-file/*/id
+unwrap:x:-
+execute-file:/modules/logos/tests/helpers/vote.hl
+   economy:x:@.founder/*/economy
+   private:x:@.founder/*/private
+   member:x:@.founder/*/public
+   proposal:x:@.proposal
+   vote:yes
+execute-file:/modules/logos/tests/helpers/vote.hl
+   economy:x:@.founder/*/economy
+   private:x:@.bob/*/private
+   member:x:@.bob/*/public
+   proposal:x:@.proposal
+   vote:yes
+execute-file:/modules/logos/tests/helpers/transfer.hl
+   economy:x:@.founder/*/economy
+   private:x:@.carol/*/private
+   sender:x:@.carol/*/public
+   recipient:x:@.bob/*/public
+   amount:200
+   nonce:1
+
+
+// A full backup restores to exactly the same state, replayed from genesis.
+execute-file:/modules/logos/lib/backup.hl
+.backup
+add:x:@.backup
+   get-nodes:x:@execute-file/*
+.count
+set-value:x:@.count
+   get-count:x:@.backup/*/entries/*
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:entries in full backup
+   expected:7
+   actual:x:@.count
+.call
+   database:logos_test_restore
+   backup
+add:x:@.call/*/backup
+   get-nodes:x:@.backup/*
+add:x:+
+   get-nodes:x:@.call/*
+execute-file:/modules/logos/lib/restore.hl
+.restored
+add:x:@.restored
+   get-nodes:x:@execute-file/*
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:restored state hash
+   expected:x:@.backup/*/state_hash
+   actual:x:@.restored/*/state_hash
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:restored from genesis
+   expected:-1
+   actual:x:@.restored/*/compacted_to
+
+
+// Changing a payload changes its operation id.
+.bad
+add:x:@.bad
+   get-nodes:x:@.backup/*
+set-value:x:@.bad/*/entries/3/*/payload
+   strings.replace:x:@.bad/*/entries/3/*/payload
+      .:"\"amount\":\"300\""
+      .:"\"amount\":\"301\""
+add:x:+/*/backup
+   get-nodes:x:@.bad/*
+execute-file:/modules/logos/tests/helpers/restore-fails.hl
+   name:tampered payload
+   contains:Operation id is not the SHA-256
+   backup
+
+
+// A forged transfer with every hash recomputed still needs the sender's signature.
+.bad
+add:x:@.bad
+   get-nodes:x:@.backup/*
+set-value:x:@.bad/*/entries/3/*/payload
+   strings.replace:x:@.bad/*/entries/3/*/payload
+      .:"\"amount\":\"300\""
+      .:"\"amount\":\"301\""
+set-value:x:@.bad/*/entries/3/*/operation
+   crypto.hash.sha256:x:@.bad/*/entries/3/*/payload
+set-value:x:@.bad/*/entries/3/*/hash
+   execute-file:/modules/logos/tests/helpers/reseal.hl
+      economy:x:@.founder/*/economy
+      operation:x:@.bad/*/entries/3/*/operation
+      previous:x:@.bad/*/entries/3/*/previous
+      sequence:3
+      signatures:x:@.bad/*/entries/3/*/signatures
+add:x:+/*/backup
+   get-nodes:x:@.bad/*
+execute-file:/modules/logos/tests/helpers/restore-fails.hl
+   name:forged transfer
+   contains:Signature does not verify
+   backup
+
+
+// A mint approved by one of two members is not approved, whatever the hashes say.
+.bad
+add:x:@.bad
+   get-nodes:x:@.backup/*
+json2lambda:x:@.bad/*/entries/5/*/signatures
+.one
+add:x:@.one
+   get-nodes:x:@json2lambda/0
+set-value:x:@.bad/*/entries/5/*/signatures
+   lambda2json:x:@.one/*
+set-value:x:@.bad/*/entries/5/*/hash
+   execute-file:/modules/logos/tests/helpers/reseal.hl
+      economy:x:@.founder/*/economy
+      operation:x:@.bad/*/entries/5/*/operation
+      previous:x:@.bad/*/entries/5/*/previous
+      sequence:5
+      signatures:x:@.bad/*/entries/5/*/signatures
+add:x:+/*/backup
+   get-nodes:x:@.bad/*
+execute-file:/modules/logos/tests/helpers/restore-fails.hl
+   name:mint approved by a minority
+   contains:fewer than a majority
+   backup
+
+
+// A backup that claims another state is rejected.
+.bad
+add:x:@.bad
+   get-nodes:x:@.backup/*
+set-value:x:@.bad/*/state_hash
+   .:0000000000000000000000000000000000000000000000000000000000000000
+add:x:+/*/backup
+   get-nodes:x:@.bad/*
+execute-file:/modules/logos/tests/helpers/restore-fails.hl
+   name:wrong state hash
+   contains:does not match the backup's state hash
+   backup
+
+
+// Checkpoint and squash, so the next backup holds entries 0 and 4 and the checkpoint.
+execute-file:/modules/logos/lib/checkpoint-propose.hl
+.cp
+add:x:@.cp
+   get-nodes:x:@execute-file/*
+.signature
+set-value:x:@.signature
+   execute-file:/modules/logos/tests/helpers/sign.hl
+      payload:x:@.cp/*/payload
+      key:x:@.founder/*/private
+execute-file:/modules/logos/lib/checkpoint-sign.hl
+   checkpoint:x:@.cp/*/id
+   member:x:@.founder/*/public
+   signature:x:@.signature
+.signature
+set-value:x:@.signature
+   execute-file:/modules/logos/tests/helpers/sign.hl
+      payload:x:@.cp/*/payload
+      key:x:@.bob/*/private
+execute-file:/modules/logos/lib/checkpoint-sign.hl
+   checkpoint:x:@.cp/*/id
+   member:x:@.bob/*/public
+   signature:x:@.signature
+execute-file:/modules/logos/lib/squash-request.hl
+   checkpoint:x:@.cp/*/id
+.squash:x:@execute-file/*/payload
+unwrap:x:-
+.signature
+set-value:x:@.signature
+   execute-file:/modules/logos/tests/helpers/sign.hl
+      payload:x:@.squash
+      key:x:@.founder/*/private
+execute-file:/modules/logos/lib/squash-sign.hl
+   checkpoint:x:@.cp/*/id
+   member:x:@.founder/*/public
+   signature:x:@.signature
+.signature
+set-value:x:@.signature
+   execute-file:/modules/logos/tests/helpers/sign.hl
+      payload:x:@.squash
+      key:x:@.bob/*/private
+execute-file:/modules/logos/lib/squash-sign.hl
+   checkpoint:x:@.cp/*/id
+   member:x:@.bob/*/public
+   signature:x:@.signature
+
+execute-file:/modules/logos/lib/backup.hl
+.squashed
+add:x:@.squashed
+   get-nodes:x:@execute-file/*
+.count
+set-value:x:@.count
+   get-count:x:@.squashed/*/entries/*
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:entries in squashed backup
+   expected:2
+   actual:x:@.count
+.call
+   database:logos_test_restore
+   backup
+add:x:@.call/*/backup
+   get-nodes:x:@.squashed/*
+add:x:+
+   get-nodes:x:@.call/*
+execute-file:/modules/logos/lib/restore.hl
+.restored
+add:x:@.restored
+   get-nodes:x:@execute-file/*
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:state hash restored from checkpoint
+   expected:x:@.backup/*/state_hash
+   actual:x:@.restored/*/state_hash
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:restored from checkpoint
+   expected:6
+   actual:x:@.restored/*/compacted_to
+
+
+// Without the kept membership entry, the checkpoint's signers were never members.
+.bad
+add:x:@.bad
+   get-nodes:x:@.squashed/*
+remove-nodes:x:@.bad/*/entries/1
+add:x:+/*/backup
+   get-nodes:x:@.bad/*
+execute-file:/modules/logos/tests/helpers/restore-fails.hl
+   name:fabricated membership
+   contains:Checkpoint does not match
+   backup
+
+// A checkpoint signed by one of two members is not ratified.
+.bad
+add:x:@.bad
+   get-nodes:x:@.squashed/*
+remove-nodes:x:@.bad/*/checkpoint/*/signatures/0
+add:x:+/*/backup
+   get-nodes:x:@.bad/*
+execute-file:/modules/logos/tests/helpers/restore-fails.hl
+   name:checkpoint signed by a minority
+   contains:fewer than a majority
+   backup
+
+// A snapshot with redistributed balances does not hash to the signed state hash.
+.bad
+add:x:@.bad
+   get-nodes:x:@.squashed/*
+set-value:x:@.bad/*/checkpoint/*/snapshot
+   strings.replace:x:@.bad/*/checkpoint/*/snapshot
+      .:"\"balance\":\"700\""
+      .:"\"balance\":\"701\""
+add:x:+/*/backup
+   get-nodes:x:@.bad/*
+execute-file:/modules/logos/tests/helpers/restore-fails.hl
+   name:tampered snapshot
+   contains:Checkpoint does not match
+   backup
+
+
+// After the checkpoint, entries are replayed.
+execute-file:/modules/logos/tests/helpers/transfer.hl
+   economy:x:@.founder/*/economy
+   private:x:@.bob/*/private
+   sender:x:@.bob/*/public
+   recipient:x:@.carol/*/public
+   amount:50
+   nonce:1
+execute-file:/modules/logos/lib/backup.hl
+.latest
+add:x:@.latest
+   get-nodes:x:@execute-file/*
+.call
+   database:logos_test_restore
+   backup
+add:x:@.call/*/backup
+   get-nodes:x:@.latest/*
+add:x:+
+   get-nodes:x:@.call/*
+execute-file:/modules/logos/lib/restore.hl
+.restored
+add:x:@.restored
+   get-nodes:x:@execute-file/*
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:state hash after replaying past the checkpoint
+   expected:x:@.latest/*/state_hash
+   actual:x:@.restored/*/state_hash
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:head after replaying past the checkpoint
+   expected:7
+   actual:x:@.restored/*/sequence
+
+
+// A replica restored from the first backup follows the source's new entries.
+.call
+   database:logos_test_replica
+   backup
+add:x:@.call/*/backup
+   get-nodes:x:@.backup/*
+add:x:+
+   get-nodes:x:@.call/*
+execute-file:/modules/logos/lib/restore.hl
+sqlite.read
+   table:ledger
+   where
+      and
+         sequence.mt:long:6
+   order:sequence
+.call
+   entries
+add:x:@.call/*/entries
+   get-nodes:x:@sqlite.read/*
+execute-file:/modules/logos/lib/state.hl
+.source:x:@execute-file/*/state_hash
+unwrap:x:-
+sqlite.connect:logos_test_replica
+   add:x:+
+      get-nodes:x:@.call/*
+   execute-file:/modules/logos/lib/replica-apply.hl
+   .applied:x:@execute-file/*/applied
+   unwrap:x:-
+   execute-file:/modules/logos/tests/helpers/equal.hl
+      name:replica applied
+      expected:1
+      actual:x:@.applied
+   execute-file:/modules/logos/lib/state.hl
+   .replica:x:@execute-file/*/state_hash
+   unwrap:x:-
+   execute-file:/modules/logos/tests/helpers/equal.hl
+      name:replica state hash
+      expected:x:@.source
+      actual:x:@.replica
+
+   // The same entry twice does not extend the head.
+   .e
+   try
+      add:x:+
+         get-nodes:x:@.call/*
+      execute-file:/modules/logos/lib/replica-apply.hl
+   .catch
+      set-value:x:@.e
+         get-value:x:@.arguments/*/message
+   execute-file:/modules/logos/tests/helpers/fails.hl
+      name:entry applied twice
+      message:x:@.e
+      contains:does not extend this ledger's head
+
+   // A replica accepts no client writes.
+   execute-file:/modules/logos/lib/writable.hl
+   sqlite.create
+      table:replica
+      values
+         source:"https://source.example/magic/modules/logos/v1"
+   .e
+   try
+      execute-file:/modules/logos/lib/writable.hl
+   .catch
+      set-value:x:@.e
+         get-value:x:@.arguments/*/message
+   execute-file:/modules/logos/tests/helpers/fails.hl
+      name:write to replica
+      message:x:@.e
+      contains:read-only replica
+
+sqlite.connections.flush
+io.file.delete:/data/logos_test_restore.db
+io.file.delete:/data/logos_test_replica.db

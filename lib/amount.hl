@@ -1,0 +1,17 @@
+/*
+ * Validates that [value] is a positive integer amount no larger than 9223372036854775807.
+ */
+.arguments
+   value:string
+validators.mandatory:x:@.arguments/*/value
+validators.regex:x:@.arguments/*/value
+   regex:"^[1-9][0-9]{0,18}$"
+if
+   mt
+      convert:x:@.arguments/*/value
+         type:decimal
+      .:decimal:9223372036854775807
+   .lambda
+      throw:Amount is larger than 9223372036854775807
+         public:bool:true
+         status:int:400

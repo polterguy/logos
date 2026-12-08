@@ -1,0 +1,18 @@
+/*
+ * Sets [member]'s delegated checkpoint key to [delegate], a key that can sign checkpoints and
+ * squashes for the member and nothing else, or revokes it when [delegate] is left out. Signed
+ * by the member's own key, with [nonce] one above the member's previous delegation. See SPEC.md 5.1.
+ */
+.arguments
+   member:string
+   delegate:string
+   nonce:string
+   signature:string
+
+semaphore:logos
+   sqlite.connect:logos
+      execute-file:/modules/logos/lib/writable.hl
+      add:x:+
+         get-nodes:x:@.arguments/*
+      execute-file:/modules/logos/lib/delegate.hl
+      return-nodes:x:-/*

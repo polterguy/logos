@@ -1,0 +1,254 @@
+/*
+ * Creates a mint, member.add, member.remove or server.migrate proposal signed by its proposer, who can be any
+ * registered wallet, see SPEC.md 2.4. The proposal must reference the current membership version and
+ * expire within 30 days. Returns its [id], the SHA-256 of its canonical payload.
+ *
+ * Runs on the caller's open [sqlite.connect], and inside the caller's transaction or lock where
+ * it writes; it never opens a connection itself.
+ */
+.arguments
+   type:string
+   proposer:string
+   nonce:string
+   expires:string
+   membership_version:string
+   recipient:string
+   amount:string
+   reason:string
+   member:string
+   server:string
+   signature:string
+validators.mandatory:x:@.arguments/*/type
+validators.enum:x:@.arguments/*/type
+   .:mint
+   .:member.add
+   .:member.remove
+   .:server.migrate
+validators.mandatory:x:@.arguments/*/signature
+validators.mandatory:x:@.arguments/*/nonce
+validators.regex:x:@.arguments/*/nonce
+   regex:"^[A-Za-z0-9_-]{16,64}$"
+validators.mandatory:x:@.arguments/*/expires
+validators.regex:x:@.arguments/*/expires
+   regex:"^[1-9][0-9]{0,11}$"
+validators.mandatory:x:@.arguments/*/membership_version
+validators.regex:x:@.arguments/*/membership_version
+   regex:"^[1-9][0-9]{0,18}$"
+execute-file:/modules/logos/lib/key.hl
+   value:x:@.arguments/*/proposer
+execute-file:/modules/logos/lib/economy.hl
+.economy
+add:x:@.economy
+   get-nodes:x:@execute-file/*
+
+// The proposal must target the current membership, and expire within 30 days.
+if
+   neq
+      convert:x:@.arguments/*/membership_version
+         type:long
+      get-value:x:@.economy/*/membership_version
+   .lambda
+      throw:Proposal does not reference the current membership version
+         public:bool:true
+         status:int:409
+.now
+set-value:x:@.now
+   execute-file:/modules/logos/lib/now.hl
+.expires
+set-value:x:@.expires
+   convert:x:@.arguments/*/expires
+      type:long
+if
+   or
+      lte:x:@.expires
+         get-value:x:@.now
+      mt
+         get-value:x:@.expires
+         math.add
+            get-value:x:@.now
+            .:long:2592000
+   .lambda
+      throw:Proposal must expire within the next 30 days
+         public:bool:true
+         status:int:400
+
+// The proposer must be a registered wallet.
+sqlite.read
+   table:wallets
+   columns
+      key
+   where
+      and
+         key.eq:x:@.arguments/*/proposer
+if
+   not
+      exists:x:@sqlite.read/*
+   .lambda
+      throw:Proposer wallet does not exist
+         public:bool:true
+         status:int:404
+
+// Type specific checks and canonical payload.
+.payload
+switch:x:@.arguments/*/type
+
+   case:mint
+      execute-file:/modules/logos/lib/key.hl
+         value:x:@.arguments/*/recipient
+      execute-file:/modules/logos/lib/amount.hl
+         value:x:@.arguments/*/amount
+      validators.default:x:@.arguments
+         reason:
+      validators.regex:x:@.arguments/*/reason
+         regex:"^([0-9a-f]{64})?$"
+      sqlite.read
+         table:wallets
+         columns
+            key
+         where
+            and
+               key.eq:x:@.arguments/*/recipient
+      if
+         not
+            exists:x:@sqlite.read/*
+         .lambda
+            throw:Recipient wallet does not exist
+               public:bool:true
+               status:int:404
+      set-value:x:@.payload
+         execute-file:/modules/logos/lib/canonical.hl
+            fields
+               amount:x:@.arguments/*/amount
+               economy:x:@.economy/*/id
+               expires:x:@.arguments/*/expires
+               membership_version:x:@.arguments/*/membership_version
+               nonce:x:@.arguments/*/nonce
+               proposer:x:@.arguments/*/proposer
+               reason:x:@.arguments/*/reason
+               recipient:x:@.arguments/*/recipient
+               type:mint
+
+   case:member.add
+      execute-file:/modules/logos/lib/key.hl
+         value:x:@.arguments/*/member
+      sqlite.read
+         table:wallets
+         columns
+            key
+         where
+            and
+               key.eq:x:@.arguments/*/member
+      if
+         not
+            exists:x:@sqlite.read/*
+         .lambda
+            throw:Candidate wallet does not exist
+               public:bool:true
+               status:int:404
+      sqlite.read
+         table:members
+         columns
+            key
+         where
+            and
+               key.eq:x:@.arguments/*/member
+      if
+         exists:x:@sqlite.read/*
+         .lambda
+            throw:Candidate is already a voting member
+               public:bool:true
+               status:int:409
+      set-value:x:@.payload
+         execute-file:/modules/logos/lib/canonical.hl
+            fields
+               economy:x:@.economy/*/id
+               expires:x:@.arguments/*/expires
+               member:x:@.arguments/*/member
+               membership_version:x:@.arguments/*/membership_version
+               nonce:x:@.arguments/*/nonce
+               proposer:x:@.arguments/*/proposer
+               type:member.add
+
+   case:member.remove
+      execute-file:/modules/logos/lib/key.hl
+         value:x:@.arguments/*/member
+      sqlite.read
+         table:members
+         columns
+            key
+         where
+            and
+               key.eq:x:@.arguments/*/member
+      if
+         not
+            exists:x:@sqlite.read/*
+         .lambda
+            throw:Wallet is not a voting member
+               public:bool:true
+               status:int:404
+      if
+         lt
+            sqlite.scalar:select count(*) from members
+            .:long:2
+         .lambda
+            throw:The final voting member cannot be removed
+               public:bool:true
+               status:int:409
+      set-value:x:@.payload
+         execute-file:/modules/logos/lib/canonical.hl
+            fields
+               economy:x:@.economy/*/id
+               expires:x:@.arguments/*/expires
+               member:x:@.arguments/*/member
+               membership_version:x:@.arguments/*/membership_version
+               nonce:x:@.arguments/*/nonce
+               proposer:x:@.arguments/*/proposer
+               type:member.remove
+
+   case:server.migrate
+      execute-file:/modules/logos/lib/server.hl
+         value:x:@.arguments/*/server
+      set-value:x:@.payload
+         execute-file:/modules/logos/lib/canonical.hl
+            fields
+               economy:x:@.economy/*/id
+               expires:x:@.arguments/*/expires
+               membership_version:x:@.arguments/*/membership_version
+               nonce:x:@.arguments/*/nonce
+               proposer:x:@.arguments/*/proposer
+               server:x:@.arguments/*/server
+               type:server.migrate
+
+execute-file:/modules/logos/lib/verify.hl
+   payload:x:@.payload
+   key:x:@.arguments/*/proposer
+   signature:x:@.arguments/*/signature
+
+.id
+set-value:x:@.id
+   crypto.hash.sha256:x:@.payload
+sqlite.read
+   table:proposals
+   columns
+      id
+   where
+      and
+         id.eq:x:@.id
+if
+   exists:x:@sqlite.read/*
+   .lambda
+      throw:Proposal already exists
+         public:bool:true
+         status:int:409
+sqlite.create
+   table:proposals
+   values
+      id:x:@.id
+      type:x:@.arguments/*/type
+      payload:x:@.payload
+      proposer:x:@.arguments/*/proposer
+      signature:x:@.arguments/*/signature
+      membership_version:x:@.economy/*/membership_version
+      expires:x:@.expires
+yield
+   id:x:@.id

@@ -1,0 +1,93 @@
+/*
+ * Proposes a checkpoint of the state at the current ledger head, see SPEC.md 5. Stores the
+ * state as the checkpoint's snapshot, links it to the latest ratified checkpoint, and
+ * supersedes any checkpoint still pending. Returns the checkpoint's [id], its canonical
+ * [payload] (what members sign), [sequence] and [state_hash].
+ *
+ * Runs on the caller's open [sqlite.connect], inside the caller's [semaphore:logos].
+ */
+.arguments
+execute-file:/modules/logos/lib/state.hl
+.state
+add:x:@.state
+   get-nodes:x:@execute-file/*
+.state-hash:x:@.state/*/state_hash
+unwrap:x:-
+remove-nodes:x:@.state/*/state_hash
+.snapshot
+set-value:x:@.snapshot
+   lambda2json:x:@.state/*
+
+// One live checkpoint per sequence.
+sqlite.read
+   table:checkpoints
+   columns
+      id
+   where
+      and
+         sequence.eq:x:@.state/*/sequence
+         status.neq:superseded
+if
+   exists:x:@sqlite.read/*
+   .lambda
+      throw:A checkpoint of this sequence already exists
+         public:bool:true
+         status:int:409
+
+// The latest ratified checkpoint, or 64 zeros for the first one.
+.previous:0000000000000000000000000000000000000000000000000000000000000000
+sqlite.read
+   table:checkpoints
+   columns
+      id
+   where
+      and
+         status.eq:ratified
+   order:sequence
+   direction:desc
+   limit:1
+if
+   exists:x:@sqlite.read/*
+   .lambda
+      set-value:x:@.previous
+         get-value:x:@sqlite.read/*/*/id
+
+.payload
+set-value:x:@.payload
+   execute-file:/modules/logos/lib/canonical.hl
+      fields
+         economy:x:@.state/*/economy
+         epoch:x:@.state/*/epoch
+         ledger_hash:x:@.state/*/ledger_hash
+         membership_version:x:@.state/*/membership_version
+         previous:x:@.previous
+         sequence:x:@.state/*/sequence
+         state_hash:x:@.state-hash
+         supply:x:@.state/*/supply
+         type:ledger.checkpoint
+.id
+set-value:x:@.id
+   crypto.hash.sha256:x:@.payload
+
+sqlite.transaction.create
+   sqlite.update
+      table:checkpoints
+      values
+         status:superseded
+      where
+         and
+            status.eq:pending
+   sqlite.create
+      table:checkpoints
+      values
+         id:x:@.id
+         sequence:x:@.state/*/sequence
+         payload:x:@.payload
+         snapshot:x:@.snapshot
+         previous:x:@.previous
+   sqlite.transaction.commit
+yield
+   id:x:@.id
+   payload:x:@.payload
+   sequence:x:@.state/*/sequence
+   state_hash:x:@.state-hash

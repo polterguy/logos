@@ -1,0 +1,37 @@
+/*
+ * Verifies a backup, as "backup" returns it, without changing this server: restores it into
+ * a scratch database, which replays and checks every entry, signature and hash, compares the
+ * result with the backup's state hash, and deletes the scratch database again. Returns the
+ * backup's [economy], head [sequence], [state_hash] and [compacted_to]. Root only, because
+ * verifying a large ledger is expensive. See SPEC.md 7.
+ */
+.arguments
+   format:string
+   economy:string
+   compacted_to:long
+   entries:*
+   checkpoint:*
+   state:string
+   state_hash:string
+
+auth.ticket.verify:root
+semaphore:logos
+   .call
+      database:logos_verify
+      backup
+   add:x:@.call/*/backup
+      get-nodes:x:@.arguments/*
+   .result
+   try
+      add:x:+
+         get-nodes:x:@.call/*
+      execute-file:/modules/logos/lib/restore.hl
+      add:x:@.result
+         get-nodes:x:@execute-file/*
+   .finally
+      sqlite.connections.flush
+      if
+         io.file.exists:/data/logos_verify.db
+         .lambda
+            io.file.delete:/data/logos_verify.db
+   return-nodes:x:@.result/*

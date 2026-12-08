@@ -1,0 +1,21 @@
+/*
+ * Throws a public 400 unless a replayed payload's [type] is [expected], and its [economy] is this
+ * database's economy, see SPEC.md 7.
+ *
+ * Runs on the caller's open [sqlite.connect]; it never opens a connection itself.
+ */
+.arguments
+   type:string
+   expected:string
+   economy:string
+execute-file:/modules/logos/lib/economy.hl
+if
+   or
+      neq:x:@.arguments/*/type
+         get-value:x:@.arguments/*/expected
+      neq:x:@.arguments/*/economy
+         get-value:x:@execute-file/*/id
+   .lambda
+      throw:Payload type or economy does not match the entry
+         public:bool:true
+         status:int:400

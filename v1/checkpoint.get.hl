@@ -1,0 +1,61 @@
+/*
+ * Returns one checkpoint with its payload, its state snapshot, and every checkpoint and
+ * squash signature it collected, and for each signature a delegate made, the delegation that
+ * authorised it. Clients compare the snapshot with their own state before signing, and verify
+ * the signatures before trusting it. See SPEC.md 5.
+ */
+.arguments
+   id:string
+
+validators.mandatory:x:@.arguments/*/id
+sqlite.connect:logos
+   sqlite.read
+      table:checkpoints
+      where
+         and
+            id.eq:x:@.arguments/*/id
+   if
+      not
+         exists:x:@sqlite.read/*
+      .lambda
+         throw:Checkpoint does not exist
+            public:bool:true
+            status:int:404
+   .result
+   add:x:@.result
+      get-nodes:x:@sqlite.read/*/*
+   sqlite.read
+      table:checkpoint_signatures
+      columns
+         kind
+         member
+         signature
+      where
+         and
+            checkpoint.eq:x:@.arguments/*/id
+      order:member
+      limit:-1
+   add:x:@.result
+      .
+         signatures
+   add:x:@.result/*/signatures
+      get-nodes:x:@sqlite.read/*
+   sqlite.read
+      table:checkpoint_delegations
+      columns
+         kind
+         member
+         delegate
+         nonce
+         signature
+      where
+         and
+            checkpoint.eq:x:@.arguments/*/id
+      order:member
+      limit:-1
+   add:x:@.result
+      .
+         delegations
+   add:x:@.result/*/delegations
+      get-nodes:x:@sqlite.read/*
+   return-nodes:x:@.result/*

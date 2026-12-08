@@ -1,0 +1,15 @@
+/*
+ * Requests squashing the history covered by a ratified checkpoint. Administrator only; the
+ * squash happens once a majority of the current members sign it. See SPEC.md 6.
+ */
+.arguments
+   checkpoint:string
+
+auth.ticket.verify:root
+semaphore:logos
+   sqlite.connect:logos
+      execute-file:/modules/logos/lib/writable.hl
+      add:x:+
+         get-nodes:x:@.arguments/*
+      execute-file:/modules/logos/lib/squash-request.hl
+      return-nodes:x:-/*

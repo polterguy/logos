@@ -1,0 +1,13 @@
+
+/*
+ * Runs during startup of Magic, and ensures the LOGOS database exists, creating it from
+ * "logos.sqlite.sql" (and applying any "db-migrations/sqlite" scripts) if it does not.
+ *
+ * LOGOS always uses SQLite, whatever the server's default database type is.
+ */
+.arguments
+
+signal:magic.modules.ensure-database
+   module:logos
+   database:logos
+   database-type:sqlite

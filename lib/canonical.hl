@@ -1,0 +1,17 @@
+/*
+ * Returns the canonical JSON of the payload in [fields], the exact bytes a client signs and
+ * everybody hashes, see SPEC.md 1.2. The caller passes the fields in alphabetical order. Every
+ * value is converted to a string and must only use the restricted payload alphabet, which makes
+ * compact JSON with sorted keys identical to RFC 8785 output.
+ */
+.arguments
+   fields:*
+for-each:x:@.arguments/*/fields/*
+   validators.mandatory:x:@.dp/#
+   set-value:x:@.dp/#
+      convert:x:@.dp/#
+         type:string
+   validators.regex:x:@.dp/#
+      regex:"^[A-Za-z0-9 +/=._:-]*$"
+lambda2json:x:@.arguments/*/fields/*
+return:x:-

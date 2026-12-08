@@ -1,0 +1,30 @@
+/*
+ * Creates a fresh, empty LOGOS database [name] from the module's schema and migrations,
+ * replacing any database of that name. Used for tests, backup verification and restores.
+ * The name must start with "logos_", so the live "logos" database can never be replaced.
+ */
+.arguments
+   name:string
+validators.mandatory:x:@.arguments/*/name
+validators.regex:x:@.arguments/*/name
+   regex:"^logos_[a-z0-9_]{1,32}$"
+.file
+set-value:x:@.file
+   strings.concat
+      .:/data/
+      get-value:x:@.arguments/*/name
+      .:.db
+sqlite.connections.flush
+if
+   io.file.exists:x:@.file
+   .lambda
+      io.file.delete:x:@.file
+io.file.save:x:@.file
+   .:
+io.file.load:/modules/logos/magic.startup/logos.sqlite.sql
+io.file.list:/modules/logos/magic.startup/db-migrations/sqlite/
+sqlite.connect:x:@.arguments/*/name
+   sqlite.execute:x:@io.file.load
+   for-each:x:@io.file.list/*
+      io.file.load:x:@.dp/#
+      sqlite.execute:x:-

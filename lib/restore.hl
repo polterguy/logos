@@ -1,0 +1,528 @@
+/*
+ * Restores a [backup], as lib/backup.hl produces it, into a new database [database], and verifies
+ * everything in it on the way, see SPEC.md 7. [database] must start with "logos_", and any database
+ * of that name is replaced. Nothing in the backup is trusted:
+ *
+ *   - genesis is verified and replayed,
+ *   - in a squashed backup, the kept membership and migration entries up to the checkpoint are
+ *     verified in order, each approved by a majority of the membership before it, starting from
+ *     the founder, and the checkpoint must be signed by a majority of that membership or their
+ *     delegates, its epoch must be the one the migrations give, its snapshot must hash to its
+ *     state hash, and the snapshot's members must be that membership; the snapshot is then
+ *     installed,
+ *   - every later entry is replayed through lib/replay-entry.hl, which verifies all signatures and rules,
+ *   - every wallet's latest delegation or revocation must be signed by that wallet,
+ *   - the resulting state hash must equal the backup's.
+ *
+ * If the economy migrated, the latest migration becomes "arrived": this server is now the
+ * economy's home, and accepts writes again, see SPEC.md 8.1.
+ *
+ * Returns the [economy], the [sequence] and [state_hash] of the head, and [compacted_to], the
+ * sequence of the checkpoint it started from, or -1 if it replayed everything from genesis.
+ *
+ * Opens its own connection to [database], because it creates it. Run it inside [semaphore:logos].
+ */
+.arguments
+   database:string
+   backup:*
+.backup
+add:x:@.backup
+   get-nodes:x:@.arguments/*/backup/*
+validators.enum:x:@.backup/*/format
+   .:logos-backup/1
+validators.mandatory:x:@.backup/*/state_hash
+if
+   not
+      exists:x:@.backup/*/entries/0
+   .lambda
+      throw:Backup has no ledger entries
+         public:bool:true
+         status:int:400
+.compacted:long:-1
+if
+   exists:x:@.backup/*/compacted_to
+   .lambda
+      set-value:x:@.compacted
+         convert:x:@.backup/*/compacted_to
+            type:long
+execute-file:/modules/logos/lib/database-create.hl
+   name:x:@.arguments/*/database
+sqlite.connect:x:@.arguments/*/database
+
+   // Genesis, which needs no history to verify.
+   .call
+      entry
+   add:x:@.call/*/entry
+      get-nodes:x:@.backup/*/entries/0/*
+   add:x:+
+      get-nodes:x:@.call/*
+   execute-file:/modules/logos/lib/replay-entry.hl
+   remove-nodes:x:@.backup/*/entries/0
+   execute-file:/modules/logos/lib/economy.hl
+   .economy:x:@execute-file/*/id
+   unwrap:x:-
+   .founder
+   set-value:x:@.founder
+      sqlite.scalar:select key from members
+
+   /*
+    * The membership and the epoch up to the checkpoint, from the kept membership and migration
+    * entries. Each needs the yes votes of a majority of the membership before it, exactly as
+    * when it was executed.
+    */
+   .members
+      .
+         since:long:0
+   set-value:x:@.members/0
+      get-value:x:@.founder
+   .version:long:1
+   .epoch:long:1
+   .migrations
+   .last:long:0
+   for-each:x:@.backup/*/entries/*
+      .sequence
+      set-value:x:@.sequence
+         convert:x:@.dp/#/*/sequence
+            type:long
+      if
+         lte:x:@.sequence
+            get-value:x:@.compacted
+         .lambda
+            if
+               lte:x:@.sequence
+                  get-value:x:@.last
+               .lambda
+                  throw:Kept entries are not in ascending order
+                     public:bool:true
+                     status:int:400
+            set-value:x:@.last
+               get-value:x:@.sequence
+            validators.enum:x:@.dp/#/*/type
+               .:member.add
+               .:member.remove
+               .:server.migrate
+            validators.enum:x:@.dp/#/*/algorithm
+               .:ES256
+
+            // The entry is what its hash commits to.
+            if
+               neq
+                  crypto.hash.sha256:x:@.dp/#/*/payload
+                  get-value:x:@.dp/#/*/operation
+               .lambda
+                  throw:Operation id is not the SHA-256 of the payload
+                     public:bool:true
+                     status:int:400
+            .signatures-hash
+            set-value:x:@.signatures-hash
+               crypto.hash.sha256:x:@.dp/#/*/signatures
+            .canonical
+            set-value:x:@.canonical
+               execute-file:/modules/logos/lib/canonical.hl
+                  fields
+                     economy:x:@.economy
+                     operation:x:@.dp/#/*/operation
+                     previous:x:@.dp/#/*/previous
+                     sequence:x:@.sequence
+                     signatures:x:@.signatures-hash
+            .hash
+            set-value:x:@.hash
+               crypto.hash.sha256:x:@.canonical
+            if
+               neq:x:@.hash
+                  get-value:x:@.dp/#/*/hash
+               .lambda
+                  throw:Entry hash does not match the entry
+                     public:bool:true
+                     status:int:400
+
+            // The proposal, approved by the membership before it.
+            .names:economy,expires,member,membership_version,nonce,proposer,type
+            if
+               eq:x:@.dp/#/*/type
+                  .:server.migrate
+               .lambda
+                  set-value:x:@.names
+                     .:economy,expires,membership_version,nonce,proposer,server,type
+            execute-file:/modules/logos/lib/payload.hl
+               payload:x:@.dp/#/*/payload
+               names:x:@.names
+            .fields
+            add:x:@.fields
+               get-nodes:x:@execute-file/*
+            if
+               or
+                  neq:x:@.fields/*/type
+                     get-value:x:@.dp/#/*/type
+                  neq:x:@.fields/*/economy
+                     get-value:x:@.economy
+                  neq
+                     convert:x:@.fields/*/membership_version
+                        type:long
+                     get-value:x:@.version
+               .lambda
+                  throw:Kept entry does not match the economy and its membership
+                     public:bool:true
+                     status:int:400
+            .approval
+               economy:x:@.economy
+               proposal:x:@.dp/#/*/operation
+               signatures:x:@.dp/#/*/signatures
+               members
+            unwrap:x:@.approval/*
+            add:x:@.approval/*/members
+               get-nodes:x:@.members/*
+            add:x:+
+               get-nodes:x:@.approval/*
+            execute-file:/modules/logos/lib/approvals.hl
+
+            // A migration starts the next epoch, a membership change changes the membership.
+            if
+               eq:x:@.fields/*/type
+                  .:server.migrate
+               .lambda
+                  execute-file:/modules/logos/lib/server.hl
+                     value:x:@.fields/*/server
+                  set-value:x:@.epoch
+                     math.add
+                        get-value:x:@.epoch
+                        .:long:1
+                  .migration
+                     .
+                        sequence
+                        epoch
+                        server
+                  set-value:x:@.migration/*/*/sequence
+                     get-value:x:@.sequence
+                  set-value:x:@.migration/*/*/epoch
+                     get-value:x:@.epoch
+                  set-value:x:@.migration/*/*/server
+                     get-value:x:@.fields/*/server
+                  add:x:@.migrations
+                     get-nodes:x:@.migration/*
+            else
+               execute-file:/modules/logos/lib/key.hl
+                  value:x:@.fields/*/member
+               .found:bool:false
+               for-each:x:@.members/*
+                  if
+                     eq:x:@.dp/#
+                        get-value:x:@.fields/*/member
+                     .lambda
+                        set-value:x:@.found
+                           .:bool:true
+                        remove-nodes:x:@.dp/#
+               if
+                  eq:x:@.fields/*/type
+                     .:member.add
+                  .lambda
+                     if
+                        eq:x:@.found
+                           .:bool:true
+                        .lambda
+                           throw:Kept entry admits an existing member
+                              public:bool:true
+                              status:int:400
+                     .new
+                        .
+                           since
+                     set-value:x:@.new/0
+                        get-value:x:@.fields/*/member
+                     set-value:x:@.new/0/*/since
+                        get-value:x:@.sequence
+                     add:x:@.members
+                        get-nodes:x:@.new/*
+               else
+                  if
+                     or
+                        eq:x:@.found
+                           .:bool:false
+                        not
+                           exists:x:@.members/*
+                     .lambda
+                        throw:Kept entry removes a wallet that is not a member, or the final member
+                           public:bool:true
+                           status:int:400
+               set-value:x:@.version
+                  math.add
+                     get-value:x:@.version
+                     .:long:1
+
+   // A squashed backup starts from its checkpoint.
+   if
+      mte:x:@.compacted
+         .:long:0
+      .lambda
+         .cp
+         add:x:@.cp
+            get-nodes:x:@.backup/*/checkpoint/*
+         validators.mandatory:x:@.cp/*/payload
+         validators.mandatory:x:@.cp/*/snapshot
+         if
+            neq
+               crypto.hash.sha256:x:@.cp/*/payload
+               get-value:x:@.cp/*/id
+            .lambda
+               throw:Checkpoint id is not the SHA-256 of its payload
+                  public:bool:true
+                  status:int:400
+         execute-file:/modules/logos/lib/payload.hl
+            payload:x:@.cp/*/payload
+            names:economy,epoch,ledger_hash,membership_version,previous,sequence,state_hash,supply,type
+         .payload
+         add:x:@.payload
+            get-nodes:x:@execute-file/*
+         if
+            or
+               neq:x:@.payload/*/type
+                  .:ledger.checkpoint
+               neq:x:@.payload/*/economy
+                  get-value:x:@.economy
+               neq
+                  convert:x:@.payload/*/sequence
+                     type:long
+                  get-value:x:@.compacted
+               neq
+                  convert:x:@.payload/*/membership_version
+                     type:long
+                  get-value:x:@.version
+               neq
+                  convert:x:@.payload/*/epoch
+                     type:long
+                  get-value:x:@.epoch
+               neq
+                  crypto.hash.sha256:x:@.cp/*/snapshot
+                  get-value:x:@.payload/*/state_hash
+            .lambda
+               throw:Checkpoint does not match the economy, its sequence, its membership, its epoch or its snapshot
+                  public:bool:true
+                  status:int:400
+
+         // The snapshot is the state the checkpoint describes, with exactly the verified membership.
+         json2lambda:x:@.cp/*/snapshot
+         .snapshot
+         add:x:@.snapshot
+            get-nodes:x:@json2lambda/*
+         for-each:x:@.payload/*
+            get-name:x:@.dp/#
+            if
+               and
+                  neq:x:@get-name
+                     .:previous
+                  neq:x:@get-name
+                     .:state_hash
+                  neq:x:@get-name
+                     .:type
+                  neq:x:@.dp/#
+                     get-value:x:@.snapshot/*/{0}
+                        .:x:@get-name
+               .lambda
+                  strings.concat
+                     .:"Snapshot does not match the checkpoint's "
+                     get-value:x:@get-name
+                  throw:x:-
+                     public:bool:true
+                     status:int:400
+         if
+            neq
+               get-count:x:@.snapshot/*/members/*
+               get-count:x:@.members/*
+            .lambda
+               throw:Snapshot members are not the verified membership
+                  public:bool:true
+                  status:int:400
+         for-each:x:@.snapshot/*/members/*
+            .key:x:@.dp/#
+            unwrap:x:-
+            .found:bool:false
+            for-each:x:@.members/*
+               if
+                  eq:x:@.dp/#
+                     get-value:x:@.key
+                  .lambda
+                     set-value:x:@.found
+                        .:bool:true
+            if
+               eq:x:@.found
+                  .:bool:false
+               .lambda
+                  throw:Snapshot members are not the verified membership
+                     public:bool:true
+                     status:int:400
+
+         // Signed by a majority of that membership, or their delegates.
+         .verify
+            economy:x:@.economy
+            payload:x:@.cp/*/payload
+            members
+            signatures
+         unwrap:x:@.verify/*
+         add:x:@.verify/*/members
+            get-nodes:x:@.members/*
+         add:x:@.verify/*/signatures
+            get-nodes:x:@.cp/*/signatures/*
+         add:x:+
+            get-nodes:x:@.verify/*
+         execute-file:/modules/logos/lib/checkpoint-verify.hl
+
+         // Installing the snapshot, the kept entries and the checkpoint.
+         sqlite.transaction.create
+            sqlite.execute:delete from members
+            sqlite.execute:delete from wallets
+            for-each:x:@.snapshot/*/wallets/*
+               execute-file:/modules/logos/lib/key.hl
+                  value:x:@.dp/#/*/key
+               sqlite.create
+                  table:wallets
+                  values
+                     key:x:@.dp/#/*/key
+                     balance:x:@.dp/#/*/balance
+                     nonce:x:@.dp/#/*/nonce
+            for-each:x:@.members/*
+               sqlite.create
+                  table:members
+                  values
+                     key:x:@.dp/#
+                     since:x:@.dp/#/*/since
+            sqlite.update
+               table:economy
+               values
+                  epoch:x:@.payload/*/epoch
+                  sequence:x:@.compacted
+                  ledger_hash:x:@.payload/*/ledger_hash
+                  supply:x:@.payload/*/supply
+                  membership_version:x:@.version
+               where
+                  and
+                     id.eq:x:@.economy
+            for-each:x:@.backup/*/entries/*
+               if
+                  lte
+                     convert:x:@.dp/#/*/sequence
+                        type:long
+                     get-value:x:@.compacted
+                  .lambda
+                     sqlite.create
+                        table:ledger
+                        values
+                           sequence:x:@.dp/#/*/sequence
+                           previous:x:@.dp/#/*/previous
+                           operation:x:@.dp/#/*/operation
+                           type:x:@.dp/#/*/type
+                           algorithm:x:@.dp/#/*/algorithm
+                           payload:x:@.dp/#/*/payload
+                           signatures:x:@.dp/#/*/signatures
+                           hash:x:@.dp/#/*/hash
+            for-each:x:@.migrations/*
+               sqlite.create
+                  table:migrations
+                  values
+                     sequence:x:@.dp/#/*/sequence
+                     epoch:x:@.dp/#/*/epoch
+                     server:x:@.dp/#/*/server
+            sqlite.create
+               table:checkpoints
+               values
+                  id:x:@.cp/*/id
+                  sequence:x:@.compacted
+                  payload:x:@.cp/*/payload
+                  snapshot:x:@.cp/*/snapshot
+                  previous:x:@.payload/*/previous
+                  status:ratified
+                  squash:done
+            for-each:x:@.cp/*/signatures/*
+               sqlite.create
+                  table:checkpoint_signatures
+                  values
+                     checkpoint:x:@.cp/*/id
+                     kind:checkpoint
+                     member:x:@.dp/#/*/member
+                     signature:x:@.dp/#/*/signature
+               if
+                  exists:x:@.dp/#/*/delegation
+                  .lambda
+                     sqlite.create
+                        table:checkpoint_delegations
+                        values
+                           checkpoint:x:@.cp/*/id
+                           kind:checkpoint
+                           member:x:@.dp/#/*/member
+                           delegate:x:@.dp/#/*/delegation/*/delegate
+                           nonce:x:@.dp/#/*/delegation/*/nonce
+                           signature:x:@.dp/#/*/delegation/*/signature
+            sqlite.transaction.commit
+
+   // Every later entry, replayed and verified.
+   for-each:x:@.backup/*/entries/*
+      if
+         mt
+            convert:x:@.dp/#/*/sequence
+               type:long
+            get-value:x:@.compacted
+         .lambda
+            .call
+               entry
+            add:x:@.call/*/entry
+               get-nodes:x:@.dp/#/*
+            add:x:+
+               get-nodes:x:@.call/*
+            execute-file:/modules/logos/lib/replay-entry.hl
+
+   /*
+    * Every wallet's latest delegation or revocation, each signed by the wallet, so the
+    * delegation nonces continue and no revoked delegate can be submitted again.
+    */
+   sqlite.transaction.create
+      for-each:x:@.backup/*/delegates/*
+         execute-file:/modules/logos/lib/delegation-verify.hl
+            economy:x:@.economy
+            member:x:@.dp/#/*/member
+            delegate:x:@.dp/#/*/delegate
+            nonce:x:@.dp/#/*/nonce
+            signature:x:@.dp/#/*/signature
+         sqlite.read
+            table:wallets
+            columns
+               key
+            where
+               and
+                  key.eq:x:@.dp/#/*/member
+         if
+            not
+               exists:x:@sqlite.read/*
+            .lambda
+               throw:A delegation is signed by a key that is not a wallet
+                  public:bool:true
+                  status:int:400
+         sqlite.create
+            table:delegates
+            values
+               member:x:@.dp/#/*/member
+               delegate:x:@.dp/#/*/delegate
+               nonce:x:@.dp/#/*/nonce
+               signature:x:@.dp/#/*/signature
+      sqlite.transaction.commit
+
+   // Whatever server the economy last moved to, it now lives here.
+   sqlite.execute:"update migrations set status = 'arrived' where sequence = (select max(sequence) from migrations)"
+
+   // The result must be the state the backup claims.
+   execute-file:/modules/logos/lib/state.hl
+   .state
+   add:x:@.state
+      get-nodes:x:@execute-file/*
+   if
+      or
+         neq:x:@.state/*/state_hash
+            get-value:x:@.backup/*/state_hash
+         neq:x:@.economy
+            get-value:x:@.backup/*/economy
+      .lambda
+         throw:Restored state does not match the backup's state hash
+            public:bool:true
+            status:int:400
+   yield
+      economy:x:@.economy
+      sequence:x:@.state/*/sequence
+      state_hash:x:@.state/*/state_hash
+      compacted_to:x:@.compacted

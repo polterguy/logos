@@ -1,0 +1,51 @@
+/*
+ * Verifies a checkpoint or squash [signature] over [payload] for [member], see SPEC.md 5.1. Without
+ * [delegate], null or empty, the member's own key signed it. With it, [delegate] must be the member's current
+ * delegated checkpoint key, and signed it instead; then it returns the delegation that authorised
+ * it, [delegate], [nonce] and the member's [signature] over the delegation, for the caller to
+ * keep as proof. Throws a public 400 if the signature does not verify.
+ *
+ * Runs on the caller's open [sqlite.connect]; it never opens a connection itself.
+ */
+.arguments
+   payload:string
+   member:string
+   signature:string
+   delegate:string
+if
+   not
+      and
+         exists:x:@.arguments/*/delegate
+         not
+            null:x:@.arguments/*/delegate
+         neq:x:@.arguments/*/delegate
+            .:""
+   .lambda
+      execute-file:/modules/logos/lib/verify.hl
+         payload:x:@.arguments/*/payload
+         key:x:@.arguments/*/member
+         signature:x:@.arguments/*/signature
+else
+   execute-file:/modules/logos/lib/key.hl
+      value:x:@.arguments/*/delegate
+   sqlite.read
+      table:delegates
+      where
+         and
+            member.eq:x:@.arguments/*/member
+            delegate.eq:x:@.arguments/*/delegate
+   if
+      not
+         exists:x:@sqlite.read/*
+      .lambda
+         throw:This key is not the member's current delegate
+            public:bool:true
+            status:int:403
+   execute-file:/modules/logos/lib/verify.hl
+      payload:x:@.arguments/*/payload
+      key:x:@.arguments/*/delegate
+      signature:x:@.arguments/*/signature
+   yield
+      delegate:x:@sqlite.read/*/*/delegate
+      nonce:x:@sqlite.read/*/*/nonce
+      signature:x:@sqlite.read/*/*/signature

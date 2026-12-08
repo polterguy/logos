@@ -1,0 +1,52 @@
+/*
+ * Returns one proposal with every vote cast on it, and the number of yes votes it needs.
+ */
+.arguments
+   id:string
+
+validators.mandatory:x:@.arguments/*/id
+sqlite.connect:logos
+   sqlite.read
+      table:proposals
+      where
+         and
+            id.eq:x:@.arguments/*/id
+   if
+      not
+         exists:x:@sqlite.read/*
+      .lambda
+         throw:Proposal does not exist
+            public:bool:true
+            status:int:404
+   .proposal
+   add:x:@.proposal
+      get-nodes:x:@sqlite.read/*/*
+   sqlite.read
+      table:votes
+      columns
+         member
+         vote
+         signature
+      where
+         and
+            proposal.eq:x:@.arguments/*/id
+      order:member
+      limit:-1
+   .required
+   set-value:x:@.required
+      math.add
+         math.divide
+            sqlite.scalar:select count(*) from members
+            .:long:2
+         .:long:1
+   .result
+   add:x:@.result
+      get-nodes:x:@.proposal/*
+   unwrap:x:+/*/*
+   add:x:@.result
+      .
+         required:x:@.required
+         votes
+   add:x:@.result/*/votes
+      get-nodes:x:@sqlite.read/*
+   return-nodes:x:@.result/*

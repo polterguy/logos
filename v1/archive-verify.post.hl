@@ -1,0 +1,39 @@
+/*
+ * Verifies a history archive, as "archive" returns it, without changing this server: replays
+ * and checks every entry in a scratch database, checks that the target checkpoint describes
+ * exactly the result and is signed by a majority of the members at that point, and deletes the
+ * scratch database again. Returns the [economy], [compacted_to] where the archive starts, the
+ * target [checkpoint] and the [sequence] it ends at. Root only, because verifying a large
+ * archive is expensive. See SPEC.md 6.1.
+ */
+.arguments
+   format:string
+   economy:string
+   compacted_to:long
+   entries:*
+   checkpoint:*
+   state:string
+   state_hash:string
+   target:*
+
+auth.ticket.verify:root
+semaphore:logos
+   .call
+      database:logos_verify
+      archive
+   add:x:@.call/*/archive
+      get-nodes:x:@.arguments/*
+   .result
+   try
+      add:x:+
+         get-nodes:x:@.call/*
+      execute-file:/modules/logos/lib/archive-verify.hl
+      add:x:@.result
+         get-nodes:x:@execute-file/*
+   .finally
+      sqlite.connections.flush
+      if
+         io.file.exists:/data/logos_verify.db
+         .lambda
+            io.file.delete:/data/logos_verify.db
+   return-nodes:x:@.result/*

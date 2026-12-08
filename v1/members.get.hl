@@ -1,0 +1,14 @@
+/*
+ * Returns the voting members, sorted by key, with the ledger sequence each joined at.
+ */
+.arguments
+
+sqlite.connect:logos
+   sqlite.read
+      table:members
+      columns
+         key
+         since
+      order:key
+      limit:-1
+   return-nodes:x:-/*

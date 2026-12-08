@@ -1,0 +1,23 @@
+/*
+ * Returns the one signature in a replayed entry's [signatures], and throws a public 400 unless
+ * [signatures] is exactly the canonical JSON array the operation itself produces for a single signer
+ * [key], see SPEC.md 3.
+ */
+.arguments
+   signatures:string
+   key:string
+json2lambda:x:@.arguments/*/signatures
+.signatures
+   .
+      key:x:@.arguments/*/key
+      signature:x:@json2lambda/0/*/signature
+unwrap:x:@.signatures/*/*
+lambda2json:x:@.signatures/*
+if
+   neq:x:@lambda2json
+      get-value:x:@.arguments/*/signatures
+   .lambda
+      throw:Entry signatures are not one signature by the operation's signer
+         public:bool:true
+         status:int:400
+return:x:@.signatures/*/*/signature

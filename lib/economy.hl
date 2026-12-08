@@ -1,0 +1,17 @@
+/*
+ * Returns the economy row, and throws a public 404 if no genesis has happened yet. Expects the
+ * caller's open [sqlite.connect], as every file in this folder that touches the database does.
+ */
+.arguments
+
+sqlite.read
+   table:economy
+   limit:1
+if
+   not
+      exists:x:@sqlite.read/*
+   .lambda
+      throw:This server has no economy yet
+         public:bool:true
+         status:int:404
+return-nodes:x:@sqlite.read/*/*

@@ -1,0 +1,32 @@
+/*
+ * Returns the economy's identity, currency, genesis payload and ledger head.
+ */
+.arguments
+
+sqlite.connect:logos
+   execute-file:/modules/logos/lib/economy.hl
+   .members
+   set-value:x:@.members
+      sqlite.scalar:select count(*) from members
+   .wallets
+   set-value:x:@.wallets
+      sqlite.scalar:select count(*) from wallets
+   .compacted
+   set-value:x:@.compacted
+      sqlite.scalar:"select coalesce(max(sequence), -1) from checkpoints where squash = 'done'"
+   yield
+      id:x:@execute-file/*/id
+      name:x:@execute-file/*/name
+      currency:x:@execute-file/*/currency
+      symbol:x:@execute-file/*/symbol
+      precision:x:@execute-file/*/precision
+      version:x:@execute-file/*/version
+      epoch:x:@execute-file/*/epoch
+      sequence:x:@execute-file/*/sequence
+      ledger_hash:x:@execute-file/*/ledger_hash
+      supply:x:@execute-file/*/supply
+      membership_version:x:@execute-file/*/membership_version
+      members:x:@.members
+      wallets:x:@.wallets
+      compacted_to:x:@.compacted
+      genesis:x:@execute-file/*/genesis

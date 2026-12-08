@@ -1,0 +1,14 @@
+/*
+ * Registers a wallet. The wallet's key signs its own registration. See SPEC.md, "wallet.create".
+ */
+.arguments
+   key:string
+   signature:string
+
+semaphore:logos
+   sqlite.connect:logos
+      execute-file:/modules/logos/lib/writable.hl
+      add:x:+
+         get-nodes:x:@.arguments/*
+      execute-file:/modules/logos/lib/wallet-create.hl
+      return-nodes:x:-/*

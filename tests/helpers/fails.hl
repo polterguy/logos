@@ -1,0 +1,30 @@
+/*
+ * Test helper: throws unless [message], the message caught from an operation that should have failed,
+ * contains [contains]. A null [message] means the operation succeeded, which also fails the check.
+ */
+.arguments
+   name:string
+   message:string
+   contains:string
+if
+   null:x:@.arguments/*/message
+   .lambda
+      strings.concat
+         get-value:x:@.arguments/*/name
+         .:": expected a failure containing '"
+         get-value:x:@.arguments/*/contains
+         .:"' but the operation succeeded"
+      throw:x:-
+if
+   not
+      strings.contains:x:@.arguments/*/message
+         get-value:x:@.arguments/*/contains
+   .lambda
+      strings.concat
+         get-value:x:@.arguments/*/name
+         .:": expected a failure containing '"
+         get-value:x:@.arguments/*/contains
+         .:"' but got '"
+         get-value:x:@.arguments/*/message
+         .:"'"
+      throw:x:-

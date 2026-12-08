@@ -1,0 +1,32 @@
+/*
+ * Returns ledger entries after sequence [after], in order, so clients can replay and verify
+ * them. Pass [after] as -1 to start at genesis. See SPEC.md, "Ledger".
+ */
+.arguments
+   after:long
+   limit:long
+
+validators.default:x:@.arguments
+   after:long:-1
+   limit:long:100
+validators.integer:x:@.arguments/*/limit
+   min:1
+   max:1000
+sqlite.connect:logos
+   sqlite.read
+      table:ledger
+      columns
+         sequence
+         previous
+         operation
+         type
+         algorithm
+         payload
+         signatures
+         hash
+      where
+         and
+            sequence.mt:x:@.arguments/*/after
+      order:sequence
+      limit:x:@.arguments/*/limit
+   return-nodes:x:-/*

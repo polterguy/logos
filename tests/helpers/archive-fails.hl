@@ -1,0 +1,25 @@
+/*
+ * Test helper: verifies [archive] in the scratch database "logos_test_archive", and throws unless
+ * the verification fails with a message containing [contains], naming the check with [name].
+ */
+.arguments
+   name:string
+   contains:string
+   archive:*
+.call
+   database:logos_test_archive
+   archive
+add:x:@.call/*/archive
+   get-nodes:x:@.arguments/*/archive/*
+.e
+try
+   add:x:+
+      get-nodes:x:@.call/*
+   execute-file:/modules/logos/lib/archive-verify.hl
+.catch
+   set-value:x:@.e
+      get-value:x:@.arguments/*/message
+execute-file:/modules/logos/tests/helpers/fails.hl
+   name:x:@.arguments/*/name
+   message:x:@.e
+   contains:x:@.arguments/*/contains

@@ -1,0 +1,19 @@
+/*
+ * Returns [member]'s current delegated checkpoint key, null if revoked, and the [nonce] its next
+ * delegation or revocation must exceed by one. Returns nothing if the member never delegated.
+ * See SPEC.md 5.1.
+ */
+.arguments
+   member:string
+
+validators.mandatory:x:@.arguments/*/member
+sqlite.connect:logos
+   sqlite.read
+      table:delegates
+      columns
+         delegate
+         nonce
+      where
+         and
+            member.eq:x:@.arguments/*/member
+   return-nodes:x:-/*/*

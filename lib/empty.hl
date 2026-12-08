@@ -1,0 +1,18 @@
+/*
+ * Throws a public 409 unless the live "logos" database exists and holds no economy, so a restore
+ * or a new replica never replaces an economy. Opens its own connection to "logos" and closes it
+ * again. Run it inside [semaphore:logos].
+ */
+.arguments
+sqlite.connect:logos
+   sqlite.read
+      table:economy
+      columns
+         id
+      limit:1
+   if
+      exists:x:@sqlite.read/*
+      .lambda
+         throw:This server already has an economy, and a restore never replaces one
+            public:bool:true
+            status:int:409

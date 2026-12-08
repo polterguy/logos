@@ -1,0 +1,59 @@
+/*
+ * Returns checkpoint [id] as backups and archives carry it: [id], [sequence], [payload],
+ * [snapshot], and its checkpoint [signatures], each with [member], [signature], and for a
+ * signature a delegate made, the [delegation] that authorised it, see SPEC.md 5.1.
+ *
+ * Runs on the caller's open [sqlite.connect]; it never opens a connection itself.
+ */
+.arguments
+   id:string
+sqlite.read
+   table:checkpoints
+   columns
+      id
+      sequence
+      payload
+      snapshot
+   where
+      and
+         id.eq:x:@.arguments/*/id
+.result
+add:x:@.result
+   get-nodes:x:@sqlite.read/*/*
+sqlite.read
+   table:checkpoint_signatures
+   columns
+      member
+      signature
+   where
+      and
+         checkpoint.eq:x:@.arguments/*/id
+         kind.eq:checkpoint
+   order:member
+   limit:-1
+add:x:@.result
+   .
+      signatures
+add:x:@.result/*/signatures
+   get-nodes:x:@sqlite.read/*
+for-each:x:@.result/*/signatures/*
+   sqlite.read
+      table:checkpoint_delegations
+      columns
+         delegate
+         nonce
+         signature
+      where
+         and
+            checkpoint.eq:x:@.arguments/*/id
+            kind.eq:checkpoint
+            member.eq:x:@.dp/#/*/member
+   if
+      exists:x:@sqlite.read/*
+      .lambda
+         add:x:@.dp/#
+            .
+               delegation
+         add:x:@.dp/#/*/delegation
+            get-nodes:x:@sqlite.read/*/*
+return-nodes:x:@.result/*

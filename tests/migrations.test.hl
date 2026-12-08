@@ -1,0 +1,258 @@
+/*
+ * Server migrations and epochs: a majority moves the economy to a new server, which starts the
+ * next epoch and freezes the old server, a restore makes the new server its home, and a squashed
+ * backup keeps the migration so a restore can verify the epoch from genesis.
+ *
+ * Ledger built here: 0 genesis, 1 wallet, 2 member.add, 3 transfer, 4 server.migrate, then on the
+ * new server 5 transfer, checkpoint at 5, squashed. Restores use "logos_test_restore" and
+ * "logos_test_squashed".
+ */
+.arguments
+execute-file:/modules/logos/tests/helpers/genesis.hl
+.founder
+add:x:@.founder
+   get-nodes:x:@execute-file/*
+execute-file:/modules/logos/tests/helpers/wallet.hl
+   economy:x:@.founder/*/economy
+.bob
+add:x:@.bob
+   get-nodes:x:@execute-file/*
+execute-file:/modules/logos/tests/helpers/propose.hl
+   economy:x:@.founder/*/economy
+   private:x:@.bob/*/private
+   proposer:x:@.bob/*/public
+   type:member.add
+   member:x:@.bob/*/public
+   membership_version:1
+   nonce:migration-test-nonce-01
+.proposal:x:@execute-file/*/id
+unwrap:x:-
+execute-file:/modules/logos/tests/helpers/vote.hl
+   economy:x:@.founder/*/economy
+   private:x:@.founder/*/private
+   member:x:@.founder/*/public
+   proposal:x:@.proposal
+   vote:yes
+execute-file:/modules/logos/tests/helpers/transfer.hl
+   economy:x:@.founder/*/economy
+   private:x:@.founder/*/private
+   sender:x:@.founder/*/public
+   recipient:x:@.bob/*/public
+   amount:100
+   nonce:1
+
+
+// Only a server API URL can be a migration target.
+.e
+try
+   execute-file:/modules/logos/tests/helpers/propose.hl
+      economy:x:@.founder/*/economy
+      private:x:@.bob/*/private
+      proposer:x:@.bob/*/public
+      type:server.migrate
+      server:"ftp://new.example/logos"
+      membership_version:2
+      nonce:migration-test-nonce-02
+.catch
+   set-value:x:@.e
+      get-value:x:@.arguments/*/message
+execute-file:/modules/logos/tests/helpers/fails.hl
+   name:migration to a non-HTTP server
+   message:x:@.e
+   contains:does not conform
+
+
+// A majority moves the economy; half does not.
+execute-file:/modules/logos/tests/helpers/propose.hl
+   economy:x:@.founder/*/economy
+   private:x:@.bob/*/private
+   proposer:x:@.bob/*/public
+   type:mint
+   recipient:x:@.bob/*/public
+   amount:10
+   membership_version:2
+   nonce:migration-test-nonce-03
+.mint:x:@execute-file/*/id
+unwrap:x:-
+execute-file:/modules/logos/tests/helpers/propose.hl
+   economy:x:@.founder/*/economy
+   private:x:@.bob/*/private
+   proposer:x:@.bob/*/public
+   type:server.migrate
+   server:"https://new.example/magic/modules/logos/v1"
+   membership_version:2
+   nonce:migration-test-nonce-04
+.migrate:x:@execute-file/*/id
+unwrap:x:-
+execute-file:/modules/logos/tests/helpers/vote.hl
+   economy:x:@.founder/*/economy
+   private:x:@.founder/*/private
+   member:x:@.founder/*/public
+   proposal:x:@.migrate
+   vote:yes
+execute-file:/modules/logos/lib/writable.hl
+execute-file:/modules/logos/tests/helpers/vote.hl
+   economy:x:@.founder/*/economy
+   private:x:@.bob/*/private
+   member:x:@.bob/*/public
+   proposal:x:@.migrate
+   vote:yes
+.status:x:@execute-file/*/status
+unwrap:x:-
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:majority migrates
+   expected:executed
+   actual:x:@.status
+
+
+// The migration starts epoch 2, invalidates pending proposals, and freezes this server.
+execute-file:/modules/logos/lib/state.hl
+.state
+add:x:@.state
+   get-nodes:x:@execute-file/*
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:epoch after migration
+   expected:2
+   actual:x:@.state/*/epoch
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:migration is a ledger entry
+   expected:4
+   actual:x:@.state/*/sequence
+.pending
+set-value:x:@.pending
+   sqlite.scalar:"select status from proposals where id = @id"
+      @id:x:@.mint
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:pending proposal after migration
+   expected:invalid
+   actual:x:@.pending
+.e
+try
+   execute-file:/modules/logos/lib/writable.hl
+.catch
+   set-value:x:@.e
+      get-value:x:@.arguments/*/message
+execute-file:/modules/logos/tests/helpers/fails.hl
+   name:old server after migration
+   message:x:@.e
+   contains:"This economy moved to https://new.example/magic/modules/logos/v1"
+
+
+// The new server restores the old one's backup, verifies the migration, and becomes the home.
+execute-file:/modules/logos/lib/backup.hl
+.backup
+add:x:@.backup
+   get-nodes:x:@execute-file/*
+.call
+   database:logos_test_restore
+   backup
+add:x:@.call/*/backup
+   get-nodes:x:@.backup/*
+add:x:+
+   get-nodes:x:@.call/*
+execute-file:/modules/logos/lib/restore.hl
+.restored:x:@execute-file/*/state_hash
+unwrap:x:-
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:state hash on the new server
+   expected:x:@.state/*/state_hash
+   actual:x:@.restored
+sqlite.connect:logos_test_restore
+   execute-file:/modules/logos/lib/writable.hl
+   execute-file:/modules/logos/tests/helpers/transfer.hl
+      economy:x:@.founder/*/economy
+      private:x:@.founder/*/private
+      sender:x:@.founder/*/public
+      recipient:x:@.bob/*/public
+      amount:50
+      nonce:2
+
+   // A checkpoint in epoch 2, squashed: the migration entry is kept.
+   execute-file:/modules/logos/tests/helpers/ratify.hl
+      signers
+         .
+            public:x:@.founder/*/public
+            private:x:@.founder/*/private
+         .
+            public:x:@.bob/*/public
+            private:x:@.bob/*/private
+   .cp:x:@execute-file/*/id
+   unwrap:x:-
+   execute-file:/modules/logos/lib/squash-request.hl
+      checkpoint:x:@.cp
+   .squash:x:@execute-file/*/payload
+   unwrap:x:-
+   .signature
+   set-value:x:@.signature
+      execute-file:/modules/logos/tests/helpers/sign.hl
+         payload:x:@.squash
+         key:x:@.founder/*/private
+   execute-file:/modules/logos/lib/squash-sign.hl
+      checkpoint:x:@.cp
+      member:x:@.founder/*/public
+      signature:x:@.signature
+   .signature
+   set-value:x:@.signature
+      execute-file:/modules/logos/tests/helpers/sign.hl
+         payload:x:@.squash
+         key:x:@.bob/*/private
+   execute-file:/modules/logos/lib/squash-sign.hl
+      checkpoint:x:@.cp
+      member:x:@.bob/*/public
+      signature:x:@.signature
+   .kept
+   set-value:x:@.kept
+      sqlite.scalar:"select group_concat(sequence || ':' || type, ',') from (select sequence, type from ledger order by sequence)"
+   execute-file:/modules/logos/lib/backup.hl
+   .squashed
+   add:x:@.squashed
+      get-nodes:x:@execute-file/*
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:kept entries
+   expected:"0:genesis,2:member.add,4:server.migrate"
+   actual:x:@sqlite.connect/*/.kept
+.squashed
+add:x:@.squashed
+   get-nodes:x:@sqlite.connect/*/.squashed/*
+
+
+// A squashed backup restores with its epoch verified from the kept migration.
+.call
+   database:logos_test_squashed
+   backup
+add:x:@.call/*/backup
+   get-nodes:x:@.squashed/*
+add:x:+
+   get-nodes:x:@.call/*
+execute-file:/modules/logos/lib/restore.hl
+.restored
+add:x:@.restored
+   get-nodes:x:@execute-file/*
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:squashed restore from the checkpoint
+   expected:5
+   actual:x:@.restored/*/compacted_to
+sqlite.connect:logos_test_squashed
+   .home
+   set-value:x:@.home
+      sqlite.scalar:"select epoch || ':' || status from migrations"
+   execute-file:/modules/logos/tests/helpers/equal.hl
+      name:migration restored and arrived
+      expected:"2:arrived"
+      actual:x:@.home
+
+// Without the kept migration, the checkpoint's epoch has no authority.
+.bad
+add:x:@.bad
+   get-nodes:x:@.squashed/*
+remove-nodes:x:@.bad/*/entries/2
+add:x:+/*/backup
+   get-nodes:x:@.bad/*
+execute-file:/modules/logos/tests/helpers/restore-fails.hl
+   name:missing migration
+   contains:its epoch
+   backup
+
+sqlite.connections.flush
+io.file.delete:/data/logos_test_restore.db
+io.file.delete:/data/logos_test_squashed.db

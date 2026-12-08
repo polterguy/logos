@@ -1,0 +1,10 @@
+/*
+ * Test client helper: signs [payload] with [key], a base64 PKCS#8 private key, returning the base64
+ * DER signature.
+ */
+.arguments
+   payload:string
+   key:string
+crypto.ec.sign:x:@.arguments/*/payload
+   private-key:x:@.arguments/*/key
+return:x:-

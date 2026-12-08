@@ -1,0 +1,320 @@
+
+/*
+ * Genesis, wallets and transfers: the financial and cryptographic tests the LOGOS design requires.
+ */
+.arguments
+execute-file:/modules/logos/tests/helpers/genesis.hl
+.founder
+add:x:@.founder
+   get-nodes:x:@execute-file/*
+execute-file:/modules/logos/tests/helpers/wallet.hl
+   economy:x:@.founder/*/economy
+.bob
+add:x:@.bob
+   get-nodes:x:@execute-file/*
+
+
+// Genesis gives the founder the whole initial supply.
+.balance
+set-value:x:@.balance
+   execute-file:/modules/logos/tests/helpers/balance.hl
+      key:x:@.founder/*/public
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:genesis balance
+   expected:1000
+   actual:x:@.balance
+
+
+// A transfer moves tokens and preserves the total supply.
+execute-file:/modules/logos/tests/helpers/transfer.hl
+   economy:x:@.founder/*/economy
+   private:x:@.founder/*/private
+   sender:x:@.founder/*/public
+   recipient:x:@.bob/*/public
+   amount:100
+   nonce:1
+.balance
+set-value:x:@.balance
+   execute-file:/modules/logos/tests/helpers/balance.hl
+      key:x:@.founder/*/public
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:sender balance after transfer
+   expected:900
+   actual:x:@.balance
+.balance
+set-value:x:@.balance
+   execute-file:/modules/logos/tests/helpers/balance.hl
+      key:x:@.bob/*/public
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:recipient balance after transfer
+   expected:100
+   actual:x:@.balance
+execute-file:/modules/logos/lib/state.hl
+.state
+add:x:@.state
+   get-nodes:x:@execute-file/*
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:supply after transfer
+   expected:1000
+   actual:x:@.state/*/supply
+
+
+// Insufficient funds are rejected.
+.e
+try
+   execute-file:/modules/logos/tests/helpers/transfer.hl
+      economy:x:@.founder/*/economy
+      private:x:@.bob/*/private
+      sender:x:@.bob/*/public
+      recipient:x:@.founder/*/public
+      amount:101
+      nonce:1
+.catch
+   set-value:x:@.e
+      get-value:x:@.arguments/*/message
+execute-file:/modules/logos/tests/helpers/fails.hl
+   name:insufficient funds
+   message:x:@.e
+   contains:Insufficient funds
+
+
+// Zero and negative amounts are rejected.
+.e
+try
+   execute-file:/modules/logos/tests/helpers/transfer.hl
+      economy:x:@.founder/*/economy
+      private:x:@.bob/*/private
+      sender:x:@.bob/*/public
+      recipient:x:@.founder/*/public
+      amount:0
+      nonce:1
+.catch
+   set-value:x:@.e
+      get-value:x:@.arguments/*/message
+execute-file:/modules/logos/tests/helpers/fails.hl
+   name:zero amount
+   message:x:@.e
+   contains:does not conform
+.e
+try
+   execute-file:/modules/logos/tests/helpers/transfer.hl
+      economy:x:@.founder/*/economy
+      private:x:@.bob/*/private
+      sender:x:@.bob/*/public
+      recipient:x:@.founder/*/public
+      amount:-5
+      nonce:1
+.catch
+   set-value:x:@.e
+      get-value:x:@.arguments/*/message
+execute-file:/modules/logos/tests/helpers/fails.hl
+   name:negative amount
+   message:x:@.e
+   contains:does not conform
+
+
+// Amounts above 9223372036854775807 are rejected.
+.e
+try
+   execute-file:/modules/logos/tests/helpers/transfer.hl
+      economy:x:@.founder/*/economy
+      private:x:@.bob/*/private
+      sender:x:@.bob/*/public
+      recipient:x:@.founder/*/public
+      amount:9223372036854775808
+      nonce:1
+.catch
+   set-value:x:@.e
+      get-value:x:@.arguments/*/message
+execute-file:/modules/logos/tests/helpers/fails.hl
+   name:overflowing amount
+   message:x:@.e
+   contains:larger than
+
+
+// Replaying the same transfer, or reusing its nonce, is rejected.
+.e
+try
+   execute-file:/modules/logos/tests/helpers/transfer.hl
+      economy:x:@.founder/*/economy
+      private:x:@.founder/*/private
+      sender:x:@.founder/*/public
+      recipient:x:@.bob/*/public
+      amount:100
+      nonce:1
+.catch
+   set-value:x:@.e
+      get-value:x:@.arguments/*/message
+execute-file:/modules/logos/tests/helpers/fails.hl
+   name:replayed transfer
+   message:x:@.e
+   contains:Wrong nonce
+
+
+// A transfer signed by someone else than the sender is rejected.
+.e
+try
+   execute-file:/modules/logos/tests/helpers/transfer.hl
+      economy:x:@.founder/*/economy
+      private:x:@.bob/*/private
+      sender:x:@.founder/*/public
+      recipient:x:@.bob/*/public
+      amount:10
+      nonce:2
+.catch
+   set-value:x:@.e
+      get-value:x:@.arguments/*/message
+execute-file:/modules/logos/tests/helpers/fails.hl
+   name:signed by wrong key
+   message:x:@.e
+   contains:Signature does not verify
+
+
+// A transfer signed for another economy is rejected.
+.e
+try
+   execute-file:/modules/logos/tests/helpers/transfer.hl
+      economy:0000000000000000000000000000000000000000000000000000000000000001
+      private:x:@.founder/*/private
+      sender:x:@.founder/*/public
+      recipient:x:@.bob/*/public
+      amount:10
+      nonce:2
+.catch
+   set-value:x:@.e
+      get-value:x:@.arguments/*/message
+execute-file:/modules/logos/tests/helpers/fails.hl
+   name:signed for another economy
+   message:x:@.e
+   contains:Signature does not verify
+
+
+// Changing a signed field invalidates the signature.
+.payload
+set-value:x:@.payload
+   execute-file:/modules/logos/lib/canonical.hl
+      fields
+         amount:10
+         economy:x:@.founder/*/economy
+         nonce:2
+         recipient:x:@.bob/*/public
+         sender:x:@.founder/*/public
+         type:transfer
+.signature
+set-value:x:@.signature
+   execute-file:/modules/logos/tests/helpers/sign.hl
+      payload:x:@.payload
+      key:x:@.founder/*/private
+.e
+try
+   execute-file:/modules/logos/lib/transfer.hl
+      sender:x:@.founder/*/public
+      recipient:x:@.bob/*/public
+      amount:11
+      nonce:2
+      signature:x:@.signature
+.catch
+   set-value:x:@.e
+      get-value:x:@.arguments/*/message
+execute-file:/modules/logos/tests/helpers/fails.hl
+   name:modified amount
+   message:x:@.e
+   contains:Signature does not verify
+
+
+// A signature for one operation type cannot authorise another.
+.payload
+set-value:x:@.payload
+   execute-file:/modules/logos/lib/canonical.hl
+      fields
+         economy:x:@.founder/*/economy
+         key:x:@.founder/*/public
+         type:wallet.create
+.signature
+set-value:x:@.signature
+   execute-file:/modules/logos/tests/helpers/sign.hl
+      payload:x:@.payload
+      key:x:@.founder/*/private
+.e
+try
+   execute-file:/modules/logos/lib/transfer.hl
+      sender:x:@.founder/*/public
+      recipient:x:@.bob/*/public
+      amount:10
+      nonce:2
+      signature:x:@.signature
+.catch
+   set-value:x:@.e
+      get-value:x:@.arguments/*/message
+execute-file:/modules/logos/tests/helpers/fails.hl
+   name:signature reused across operation types
+   message:x:@.e
+   contains:Signature does not verify
+
+
+// Transfers to unregistered wallets are rejected.
+execute-file:/modules/logos/tests/helpers/key.hl
+.stranger:x:@execute-file/*/public
+unwrap:x:-
+.e
+try
+   execute-file:/modules/logos/tests/helpers/transfer.hl
+      economy:x:@.founder/*/economy
+      private:x:@.founder/*/private
+      sender:x:@.founder/*/public
+      recipient:x:@.stranger
+      amount:10
+      nonce:2
+.catch
+   set-value:x:@.e
+      get-value:x:@.arguments/*/message
+execute-file:/modules/logos/tests/helpers/fails.hl
+   name:unregistered recipient
+   message:x:@.e
+   contains:Recipient wallet does not exist
+
+
+// A wallet cannot be registered twice.
+.payload
+set-value:x:@.payload
+   execute-file:/modules/logos/lib/canonical.hl
+      fields
+         economy:x:@.founder/*/economy
+         key:x:@.bob/*/public
+         type:wallet.create
+.signature
+set-value:x:@.signature
+   execute-file:/modules/logos/tests/helpers/sign.hl
+      payload:x:@.payload
+      key:x:@.bob/*/private
+.e
+try
+   execute-file:/modules/logos/lib/wallet-create.hl
+      key:x:@.bob/*/public
+      signature:x:@.signature
+.catch
+   set-value:x:@.e
+      get-value:x:@.arguments/*/message
+execute-file:/modules/logos/tests/helpers/fails.hl
+   name:duplicate wallet
+   message:x:@.e
+   contains:Wallet already exists
+
+
+// Rejected operations changed nothing.
+.balance
+set-value:x:@.balance
+   execute-file:/modules/logos/tests/helpers/balance.hl
+      key:x:@.founder/*/public
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:sender balance after rejected operations
+   expected:900
+   actual:x:@.balance
+execute-file:/modules/logos/lib/state.hl
+.state
+add:x:@.state
+   get-nodes:x:@execute-file/*
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:ledger sequence after rejected operations
+   expected:2
+   actual:x:@.state/*/sequence

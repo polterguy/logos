@@ -1,0 +1,16 @@
+/*
+ * Returns this server's replica status: the [source] it replicates, the [status] of its latest
+ * sync, "ok" or "error", the [error] if it failed, and when it [synced]. Returns nothing if this
+ * server is not a replica. See SPEC.md 8.
+ */
+.arguments
+
+sqlite.connect:logos
+   sqlite.read
+      table:replica
+      columns
+         source
+         status
+         error
+         synced
+   return-nodes:x:-/*/*

@@ -1,0 +1,10 @@
+/*
+ * Returns the current time as unix seconds.
+ */
+.arguments
+date.now
+date.unix:x:-
+math.divide
+   get-value:x:@date.unix
+   .:long:1000
+return:x:-

@@ -1,0 +1,116 @@
+/*
+ * Returns the history archive of ratified [checkpoint], see SPEC.md 6.1: every ledger entry up to
+ * the checkpoint's sequence, so members can keep what squashing it deletes. It is a backup of the
+ * economy as it was at the checkpoint, starting from the latest squash's checkpoint if there was
+ * one, with the checkpoint itself as [target]. Anybody can verify it with lib/archive-verify.hl,
+ * without the server. Throws a public 409 if the checkpoint is not ratified, or if a squash already
+ * deleted its entries.
+ *
+ * Runs on the caller's open [sqlite.connect]; it never opens a connection itself.
+ */
+.arguments
+   checkpoint:string
+validators.mandatory:x:@.arguments/*/checkpoint
+validators.regex:x:@.arguments/*/checkpoint
+   regex:"^[0-9a-f]{64}$"
+execute-file:/modules/logos/lib/economy.hl
+.economy:x:@execute-file/*/id
+unwrap:x:-
+sqlite.read
+   table:checkpoints
+   columns
+      sequence
+      payload
+      snapshot
+      status
+   where
+      and
+         id.eq:x:@.arguments/*/checkpoint
+if
+   not
+      exists:x:@sqlite.read/*
+   .lambda
+      throw:Checkpoint does not exist
+         public:bool:true
+         status:int:404
+.target
+add:x:@.target
+   get-nodes:x:@sqlite.read/*/*
+if
+   neq:x:@.target/*/status
+      .:ratified
+   .lambda
+      throw:Only a ratified checkpoint has an archive
+         public:bool:true
+         status:int:409
+.compacted
+set-value:x:@.compacted
+   sqlite.scalar:"select coalesce(max(sequence), -1) from checkpoints where squash = 'done'"
+if
+   lte:x:@.target/*/sequence
+      get-value:x:@.compacted
+   .lambda
+      throw:This checkpoint's entries are already squashed, so this server no longer has its archive
+         public:bool:true
+         status:int:409
+
+.result
+   format:logos-archive/1
+   economy:x:@.economy
+   compacted_to:x:@.compacted
+   entries
+unwrap:x:@.result/*
+sqlite.read
+   table:ledger
+   columns
+      sequence
+      previous
+      operation
+      type
+      algorithm
+      payload
+      signatures
+      hash
+   where
+      and
+         sequence.lte:x:@.target/*/sequence
+   order:sequence
+   limit:-1
+add:x:@.result/*/entries
+   get-nodes:x:@sqlite.read/*
+
+// Where the archive starts: the checkpoint of the latest squash, if any.
+.squashed
+set-value:x:@.squashed
+   sqlite.scalar:"select id from checkpoints where squash = 'done' order by sequence desc limit 1"
+if
+   not
+      null:x:@.squashed
+   .lambda
+      execute-file:/modules/logos/lib/checkpoint-export.hl
+         id:x:@.squashed
+      add:x:@.result
+         .
+            checkpoint
+      add:x:@.result/*/checkpoint
+         get-nodes:x:@execute-file/*
+
+// Where it ends: the checkpoint's own snapshot, state hash, and signatures.
+json2lambda:x:@.target/*/payload
+add:x:@.result
+   .
+      state
+      state_hash
+set-value:x:@.result/*/state
+   get-value:x:@.target/*/snapshot
+set-value:x:@.result/*/state_hash
+   get-value:x:@json2lambda/*/state_hash
+execute-file:/modules/logos/lib/checkpoint-export.hl
+   id:x:@.arguments/*/checkpoint
+add:x:@.result
+   .
+      target
+add:x:@.result/*/target
+   get-nodes:x:@execute-file/*
+remove-nodes:x:@.result/*/target/*/snapshot
+return-nodes:x:@.result/*

@@ -1,0 +1,11 @@
+/*
+ * Returns a recovery backup of the economy: every ledger entry this server still holds, the
+ * checkpoint of its latest squash if it squashed, and the current state with its state hash.
+ * It is public, because the ledger and the state are. Anybody can verify it with "verify", and
+ * restore it into an empty server with "restore". See SPEC.md 7.
+ */
+.arguments
+
+sqlite.connect:logos
+   execute-file:/modules/logos/lib/backup.hl
+   return-nodes:x:-/*

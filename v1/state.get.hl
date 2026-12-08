@@ -1,0 +1,8 @@
+/*
+ * Returns the current financial state and its state hash. See SPEC.md, "State".
+ */
+.arguments
+
+sqlite.connect:logos
+   execute-file:/modules/logos/lib/state.hl
+   return-nodes:x:-/*

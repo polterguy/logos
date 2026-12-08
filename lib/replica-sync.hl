@@ -1,0 +1,103 @@
+/*
+ * Fetches the ledger entries this replica does not have yet from its source's ledger endpoint, up to
+ * 1000 per call, and replays them with lib/replica-apply.hl, see SPEC.md 8. If they include a
+ * migration, the replica follows the economy to its new server, see SPEC.md 8.1. Records the outcome
+ * in the [replica] table: "ok" with the time, or "error" with the message, which it then throws again.
+ * Returns the number of entries [applied] and the new head's [sequence].
+ *
+ * Runs on the caller's open [sqlite.connect], inside the caller's [semaphore:logos].
+ */
+.arguments
+sqlite.read
+   table:replica
+   columns
+      source
+   limit:1
+if
+   not
+      exists:x:@sqlite.read/*
+   .lambda
+      throw:This server is not a replica
+         public:bool:true
+         status:int:409
+.source:x:@sqlite.read/*/*/source
+unwrap:x:-
+execute-file:/modules/logos/lib/economy.hl
+.now
+set-value:x:@.now
+   date.now
+.url
+set-value:x:@.url
+   strings.concat
+      get-value:x:@.source
+      .:/ledger
+try
+   http.get:x:@.url
+      convert:true
+      query
+         after:x:@execute-file/*/sequence
+         limit:1000
+   if
+      neq:x:@http.get
+         .:int:200
+      .lambda
+         strings.concat
+            .:"Source answered "
+            get-value:x:@http.get
+         throw:x:-
+            public:bool:true
+            status:int:502
+   .call
+      entries
+   add:x:@.call/*/entries
+      get-nodes:x:@http.get/*/content/*
+   add:x:+
+      get-nodes:x:@.call/*
+   execute-file:/modules/logos/lib/replica-apply.hl
+   .result
+   add:x:@.result
+      get-nodes:x:@execute-file/*
+
+   // A majority-approved migration moves the source, and the replica follows it.
+   .moved
+   set-value:x:@.moved
+      sqlite.scalar:"select server from migrations where status = 'departed' order by sequence desc limit 1"
+   if
+      and
+         not
+            null:x:@.moved
+         neq:x:@.moved
+            get-value:x:@.source
+      .lambda
+         sqlite.update
+            table:replica
+            values
+               source:x:@.moved
+            where
+               and
+                  source.eq:x:@.source
+         set-value:x:@.source
+            get-value:x:@.moved
+   sqlite.update
+      table:replica
+      values
+         status:ok
+         error
+         synced:x:@.now
+      where
+         and
+            source.eq:x:@.source
+   return-nodes:x:@.result/*
+.catch
+   sqlite.update
+      table:replica
+      values
+         status:error
+         error:x:@.arguments/*/message
+         synced:x:@.now
+      where
+         and
+            source.eq:x:@.source
+   throw:x:@.arguments/*/message
+      public:bool:true
+      status:int:502

@@ -1,0 +1,12 @@
+/*
+ * Fetches and replays the source's ledger entries this replica does not have yet, up to 1000
+ * per call, verifying each one. Returns the number of entries [applied] and the new head's
+ * [sequence]. Root only; schedule it as a Magic task to keep the replica current. See SPEC.md 8.
+ */
+.arguments
+
+auth.ticket.verify:root
+semaphore:logos
+   sqlite.connect:logos
+      execute-file:/modules/logos/lib/replica-sync.hl
+      return-nodes:x:-/*

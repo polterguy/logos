@@ -1,0 +1,209 @@
+/*
+ * Executes an approved [proposal] inside the caller's transaction: mints, admits or removes a member,
+ * or moves the economy to another server, appends it to the ledger with the yes votes as its
+ * signatures, and marks it executed. A membership change also increases the membership version, and
+ * like a migration, invalidates every other pending proposal. A migration starts the next epoch and
+ * records the new server, after which this server accepts no client writes, see SPEC.md 8.1.
+ *
+ * Runs on the caller's open [sqlite.connect], and inside the caller's transaction or lock where
+ * it writes; it never opens a connection itself.
+ */
+.arguments
+   proposal:string
+sqlite.read
+   table:proposals
+   where
+      and
+         id.eq:x:@.arguments/*/proposal
+.proposal
+add:x:@.proposal
+   get-nodes:x:@sqlite.read/*/*
+json2lambda:x:@.proposal/*/payload
+.fields
+add:x:@.fields
+   get-nodes:x:@json2lambda/*
+execute-file:/modules/logos/lib/economy.hl
+.economy
+add:x:@.economy
+   get-nodes:x:@execute-file/*
+
+// The yes votes, sorted by member key, are the operation's signatures.
+sqlite.read
+   table:votes
+   columns
+      member
+      signature
+   where
+      and
+         proposal.eq:x:@.proposal/*/id
+         vote.eq:yes
+   order:member
+   limit:-1
+.signatures
+for-each:x:@sqlite.read/*
+   unwrap:x:+/*/*/*
+   add:x:@.signatures
+      .
+         .
+            key:x:@.dp/#/*/member
+            signature:x:@.dp/#/*/signature
+.signatures-json
+set-value:x:@.signatures-json
+   lambda2json:x:@.signatures/*
+
+switch:x:@.proposal/*/type
+
+   case:mint
+      .amount
+      set-value:x:@.amount
+         convert:x:@.fields/*/amount
+            type:decimal
+      .supply
+      set-value:x:@.supply
+         math.add
+            convert:x:@.economy/*/supply
+               type:decimal
+            get-value:x:@.amount
+      if
+         mt
+            get-value:x:@.supply
+            .:decimal:9223372036854775807
+         .lambda
+            throw:Minting this amount would exceed the largest supported supply
+               public:bool:true
+               status:int:409
+      sqlite.read
+         table:wallets
+         columns
+            balance
+         where
+            and
+               key.eq:x:@.fields/*/recipient
+      .balance
+      set-value:x:@.balance
+         math.add
+            convert:x:@sqlite.read/*/*/balance
+               type:decimal
+            get-value:x:@.amount
+      set-value:x:@.balance
+         convert:x:@.balance
+            type:long
+      set-value:x:@.supply
+         convert:x:@.supply
+            type:long
+      sqlite.update
+         table:wallets
+         values
+            balance:x:@.balance
+         where
+            and
+               key.eq:x:@.fields/*/recipient
+      sqlite.update
+         table:economy
+         values
+            supply:x:@.supply
+         where
+            and
+               id.eq:x:@.economy/*/id
+
+   case:member.add
+      .since
+      set-value:x:@.since
+         math.add
+            get-value:x:@.economy/*/sequence
+            .:long:1
+      sqlite.create
+         table:members
+         values
+            key:x:@.fields/*/member
+            since:x:@.since
+
+   case:member.remove
+      if
+         lt
+            sqlite.scalar:select count(*) from members
+            .:long:2
+         .lambda
+            throw:The final voting member cannot be removed
+               public:bool:true
+               status:int:409
+      sqlite.delete
+         table:members
+         where
+            and
+               key.eq:x:@.fields/*/member
+
+   case:server.migrate
+      .epoch
+      set-value:x:@.epoch
+         math.add
+            get-value:x:@.economy/*/epoch
+            .:long:1
+      .entry
+      set-value:x:@.entry
+         math.add
+            get-value:x:@.economy/*/sequence
+            .:long:1
+      sqlite.update
+         table:economy
+         values
+            epoch:x:@.epoch
+         where
+            and
+               id.eq:x:@.economy/*/id
+      sqlite.create
+         table:migrations
+         values
+            sequence:x:@.entry
+            epoch:x:@.epoch
+            server:x:@.fields/*/server
+      sqlite.update
+         table:proposals
+         values
+            status:invalid
+         where
+            and
+               status.eq:pending
+               id.neq:x:@.proposal/*/id
+
+// A membership change invalidates every other pending proposal.
+if
+   or
+      eq:x:@.proposal/*/type
+         .:member.add
+      eq:x:@.proposal/*/type
+         .:member.remove
+   .lambda
+      .version
+      set-value:x:@.version
+         math.add
+            get-value:x:@.economy/*/membership_version
+            .:long:1
+      sqlite.update
+         table:economy
+         values
+            membership_version:x:@.version
+         where
+            and
+               id.eq:x:@.economy/*/id
+      sqlite.update
+         table:proposals
+         values
+            status:invalid
+         where
+            and
+               status.eq:pending
+               id.neq:x:@.proposal/*/id
+
+sqlite.update
+   table:proposals
+   values
+      status:executed
+   where
+      and
+         id.eq:x:@.proposal/*/id
+execute-file:/modules/logos/lib/append.hl
+   type:x:@.proposal/*/type
+   operation:x:@.proposal/*/id
+   payload:x:@.proposal/*/payload
+   signatures:x:@.signatures-json

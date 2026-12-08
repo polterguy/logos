@@ -1,0 +1,147 @@
+/*
+ * Creates the economy from the founder's signed genesis payload, see SPEC.md 2.1, and fails if this
+ * database already holds one. Rebuilds the canonical payload from the validated fields, verifies the
+ * founder's signature over it, and creates the economy, the founder's wallet and membership, and ledger
+ * entry 0 in one transaction.
+ *
+ * Runs on the caller's open [sqlite.connect], and inside the caller's transaction or lock where
+ * it writes; it never opens a connection itself.
+ */
+.arguments
+   name:string
+   currency:string
+   symbol:string
+   precision:string
+   initial_supply:string
+   founder:string
+   nonce:string
+   signature:string
+validators.mandatory:x:@.arguments/*/name
+validators.regex:x:@.arguments/*/name
+   regex:"^[A-Za-z0-9 ._-]{1,64}$"
+validators.mandatory:x:@.arguments/*/currency
+validators.regex:x:@.arguments/*/currency
+   regex:"^[A-Za-z0-9 ._-]{1,32}$"
+validators.mandatory:x:@.arguments/*/symbol
+validators.regex:x:@.arguments/*/symbol
+   regex:"^[A-Z0-9]{1,8}$"
+validators.mandatory:x:@.arguments/*/precision
+validators.regex:x:@.arguments/*/precision
+   regex:"^[0-8]$"
+validators.mandatory:x:@.arguments/*/nonce
+validators.regex:x:@.arguments/*/nonce
+   regex:"^[A-Za-z0-9_-]{16,64}$"
+validators.mandatory:x:@.arguments/*/signature
+execute-file:/modules/logos/lib/amount.hl
+   value:x:@.arguments/*/initial_supply
+execute-file:/modules/logos/lib/key.hl
+   value:x:@.arguments/*/founder
+
+// One economy per database.
+sqlite.read
+   table:economy
+   columns
+      id
+   limit:1
+if
+   exists:x:@sqlite.read/*
+   .lambda
+      throw:This server already has an economy
+         public:bool:true
+         status:int:409
+
+// Canonical payload, and the founder's signature over it.
+.payload
+set-value:x:@.payload
+   execute-file:/modules/logos/lib/canonical.hl
+      fields
+         currency:x:@.arguments/*/currency
+         founder:x:@.arguments/*/founder
+         initial_supply:x:@.arguments/*/initial_supply
+         name:x:@.arguments/*/name
+         nonce:x:@.arguments/*/nonce
+         precision:x:@.arguments/*/precision
+         symbol:x:@.arguments/*/symbol
+         type:genesis
+         version:1
+execute-file:/modules/logos/lib/verify.hl
+   payload:x:@.payload
+   key:x:@.arguments/*/founder
+   signature:x:@.arguments/*/signature
+
+// The economy id is the genesis operation id, the SHA-256 of the canonical payload.
+.id
+set-value:x:@.id
+   crypto.hash.sha256:x:@.payload
+.signatures
+   .
+      key:x:@.arguments/*/founder
+      signature:x:@.arguments/*/signature
+unwrap:x:@.signatures/*/*
+.signatures-json
+set-value:x:@.signatures-json
+   lambda2json:x:@.signatures/*
+.signatures-hash
+set-value:x:@.signatures-hash
+   crypto.hash.sha256:x:@.signatures-json
+.entry
+set-value:x:@.entry
+   execute-file:/modules/logos/lib/canonical.hl
+      fields
+         economy:x:@.id
+         operation:x:@.id
+         previous:0000000000000000000000000000000000000000000000000000000000000000
+         sequence:0
+         signatures:x:@.signatures-hash
+.hash
+set-value:x:@.hash
+   crypto.hash.sha256:x:@.entry
+.supply
+set-value:x:@.supply
+   convert:x:@.arguments/*/initial_supply
+      type:long
+
+sqlite.transaction.create
+   sqlite.create
+      table:economy
+      values
+         id:x:@.id
+         genesis:x:@.payload
+         name:x:@.arguments/*/name
+         currency:x:@.arguments/*/currency
+         symbol:x:@.arguments/*/symbol
+         precision:x:@.arguments/*/precision
+         version:1
+         epoch:long:1
+         sequence:long:0
+         ledger_hash:x:@.hash
+         supply:x:@.supply
+         membership_version:long:1
+   sqlite.create
+      table:wallets
+      values
+         key:x:@.arguments/*/founder
+         balance:x:@.supply
+         nonce:long:0
+   sqlite.create
+      table:members
+      values
+         key:x:@.arguments/*/founder
+         since:long:0
+   sqlite.create
+      table:ledger
+      values
+         sequence:long:0
+         previous:0000000000000000000000000000000000000000000000000000000000000000
+         operation:x:@.id
+         type:genesis
+         algorithm:ES256
+         payload:x:@.payload
+         signatures:x:@.signatures-json
+         hash:x:@.hash
+   sqlite.transaction.commit
+
+yield
+   economy:x:@.id
+   sequence:long:0
+   hash:x:@.hash

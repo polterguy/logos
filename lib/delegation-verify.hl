@@ -1,0 +1,48 @@
+/*
+ * Verifies [signature], [member]'s signature over its delegation of [delegate] as its checkpoint
+ * key with [nonce], or over its revocation when [delegate] is null, see SPEC.md 5.1. Throws a public
+ * 400 if it does not verify.
+ */
+.arguments
+   economy:string
+   member:string
+   delegate:string
+   nonce:string
+   signature:string
+validators.mandatory:x:@.arguments/*/signature
+validators.mandatory:x:@.arguments/*/nonce
+validators.regex:x:@.arguments/*/nonce
+   regex:"^[1-9][0-9]{0,18}$"
+execute-file:/modules/logos/lib/key.hl
+   value:x:@.arguments/*/member
+.payload
+if
+   and
+      exists:x:@.arguments/*/delegate
+      not
+         null:x:@.arguments/*/delegate
+      neq:x:@.arguments/*/delegate
+         .:""
+   .lambda
+      execute-file:/modules/logos/lib/key.hl
+         value:x:@.arguments/*/delegate
+      set-value:x:@.payload
+         execute-file:/modules/logos/lib/canonical.hl
+            fields
+               delegate:x:@.arguments/*/delegate
+               economy:x:@.arguments/*/economy
+               member:x:@.arguments/*/member
+               nonce:x:@.arguments/*/nonce
+               type:checkpoint.delegate
+else
+   set-value:x:@.payload
+      execute-file:/modules/logos/lib/canonical.hl
+         fields
+            economy:x:@.arguments/*/economy
+            member:x:@.arguments/*/member
+            nonce:x:@.arguments/*/nonce
+            type:checkpoint.revoke
+execute-file:/modules/logos/lib/verify.hl
+   payload:x:@.payload
+   key:x:@.arguments/*/member
+   signature:x:@.arguments/*/signature

@@ -1,0 +1,8 @@
+/*
+ * Test client helper: creates a P-256 key pair, returning [public] and [private] as base64.
+ */
+.arguments
+crypto.ec.create-key
+yield
+   public:x:@crypto.ec.create-key/*/public
+   private:x:@crypto.ec.create-key/*/private

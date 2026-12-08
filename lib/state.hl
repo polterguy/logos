@@ -1,0 +1,85 @@
+/*
+ * Returns the current financial state and its [state_hash], see SPEC.md 4. Every value is a string,
+ * members and wallets are sorted by key in byte order, and the state hash is the SHA-256 of the state's
+ * canonical JSON.
+ *
+ * Runs on the caller's open [sqlite.connect], and inside the caller's transaction or lock where
+ * it writes; it never opens a connection itself.
+ */
+.arguments
+execute-file:/modules/logos/lib/economy.hl
+.economy
+add:x:@.economy
+   get-nodes:x:@execute-file/*
+sqlite.read
+   table:members
+   columns
+      key
+   order:key
+   limit:-1
+.members
+for-each:x:@sqlite.read/*
+   unwrap:x:+/*/*
+   add:x:@.members
+      .
+         .:x:@.dp/#/*/key
+sqlite.read
+   table:wallets
+   columns
+      balance
+      key
+      nonce
+   order:key
+   limit:-1
+.wallets
+for-each:x:@sqlite.read/*
+   .balance
+   set-value:x:@.balance
+      convert:x:@.dp/#/*/balance
+         type:string
+   .nonce
+   set-value:x:@.nonce
+      convert:x:@.dp/#/*/nonce
+         type:string
+   unwrap:x:+/*/*/*
+   add:x:@.wallets
+      .
+         .
+            balance:x:@.balance
+            key:x:@.dp/#/*/key
+            nonce:x:@.nonce
+
+// Keys in alphabetical order, every scalar a string.
+.state
+   economy:x:@.economy/*/id
+   epoch:x:@.economy/*/epoch
+   ledger_hash:x:@.economy/*/ledger_hash
+   members
+   membership_version:x:@.economy/*/membership_version
+   sequence:x:@.economy/*/sequence
+   supply:x:@.economy/*/supply
+   version:x:@.economy/*/version
+   wallets
+unwrap:x:@.state/*
+add:x:@.state/*/members
+   get-nodes:x:@.members/*
+add:x:@.state/*/wallets
+   get-nodes:x:@.wallets/*
+for-each:x:@.state/*
+   if
+      not
+         exists:x:@.dp/#/*
+      .lambda
+         set-value:x:@.dp/#
+            convert:x:@.dp/#
+               type:string
+.json
+set-value:x:@.json
+   lambda2json:x:@.state/*
+.hash
+set-value:x:@.hash
+   crypto.hash.sha256:x:@.json
+add:x:+
+   get-nodes:x:@.state/*
+yield
+   state_hash:x:@.hash

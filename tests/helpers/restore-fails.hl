@@ -1,0 +1,25 @@
+/*
+ * Test helper: restores [backup] into the scratch database "logos_test_restore", and throws unless
+ * the restore fails with a message containing [contains], naming the check with [name].
+ */
+.arguments
+   name:string
+   contains:string
+   backup:*
+.call
+   database:logos_test_restore
+   backup
+add:x:@.call/*/backup
+   get-nodes:x:@.arguments/*/backup/*
+.e
+try
+   add:x:+
+      get-nodes:x:@.call/*
+   execute-file:/modules/logos/lib/restore.hl
+.catch
+   set-value:x:@.e
+      get-value:x:@.arguments/*/message
+execute-file:/modules/logos/tests/helpers/fails.hl
+   name:x:@.arguments/*/name
+   message:x:@.e
+   contains:x:@.arguments/*/contains

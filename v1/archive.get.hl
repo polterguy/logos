@@ -1,0 +1,14 @@
+/*
+ * Returns the history archive of ratified [checkpoint]: every ledger entry up to it, verifiable
+ * from genesis or from the latest squash's checkpoint, with the checkpoint and its signatures.
+ * Members download it before signing a squash of that checkpoint, which deletes those entries
+ * from this server. Public, like the ledger. See SPEC.md 6.1.
+ */
+.arguments
+   checkpoint:string
+
+sqlite.connect:logos
+   add:x:+
+      get-nodes:x:@.arguments/*
+   execute-file:/modules/logos/lib/archive.hl
+   return-nodes:x:-/*

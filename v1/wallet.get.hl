@@ -1,0 +1,42 @@
+/*
+ * Returns one wallet's balance and nonce, and whether it is a voting member.
+ */
+.arguments
+   key:string
+
+validators.mandatory:x:@.arguments/*/key
+sqlite.connect:logos
+   sqlite.read
+      table:wallets
+      columns
+         key
+         balance
+         nonce
+      where
+         and
+            key.eq:x:@.arguments/*/key
+   if
+      not
+         exists:x:@sqlite.read/*
+      .lambda
+         throw:Wallet does not exist
+            public:bool:true
+            status:int:404
+   sqlite.read
+      table:members
+      columns
+         key
+      where
+         and
+            key.eq:x:@.arguments/*/key
+   .member:bool:false
+   if
+      exists:x:@sqlite.read/*
+      .lambda
+         set-value:x:@.member
+            .:bool:true
+   yield
+      key:x:@sqlite.read/@sqlite.read/*/*/key
+      balance:x:@sqlite.read/@sqlite.read/*/*/balance
+      nonce:x:@sqlite.read/@sqlite.read/*/*/nonce
+      member:x:@.member

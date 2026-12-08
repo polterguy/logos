@@ -1,0 +1,23 @@
+/*
+ * Replaces the live "logos" database with the database [from], which must start with "logos_",
+ * by moving its file into place. Run it inside [semaphore:logos] with no connection open to
+ * either database, and only after checking that the live database holds nothing to keep.
+ */
+.arguments
+   from:string
+validators.mandatory:x:@.arguments/*/from
+validators.regex:x:@.arguments/*/from
+   regex:"^logos_[a-z0-9_]{1,32}$"
+.file
+set-value:x:@.file
+   strings.concat
+      .:/data/
+      get-value:x:@.arguments/*/from
+      .:.db
+sqlite.connections.flush
+if
+   io.file.exists:/data/logos.db
+   .lambda
+      io.file.delete:/data/logos.db
+io.file.move:x:@.file
+   .:/data/logos.db

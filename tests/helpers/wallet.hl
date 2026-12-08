@@ -1,0 +1,27 @@
+/*
+ * Test client helper: creates and registers a wallet in [economy], returning [public] and [private].
+ */
+.arguments
+   economy:string
+execute-file:/modules/logos/tests/helpers/key.hl
+.wallet
+add:x:@.wallet
+   get-nodes:x:@execute-file/*
+.payload
+set-value:x:@.payload
+   execute-file:/modules/logos/lib/canonical.hl
+      fields
+         economy:x:@.arguments/*/economy
+         key:x:@.wallet/*/public
+         type:wallet.create
+.signature
+set-value:x:@.signature
+   execute-file:/modules/logos/tests/helpers/sign.hl
+      payload:x:@.payload
+      key:x:@.wallet/*/private
+execute-file:/modules/logos/lib/wallet-create.hl
+   key:x:@.wallet/*/public
+   signature:x:@.signature
+yield
+   public:x:@.wallet/*/public
+   private:x:@.wallet/*/private

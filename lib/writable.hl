@@ -1,0 +1,40 @@
+/*
+ * Throws a public 409 if this server accepts no writes from clients: because it is a replica,
+ * which only replays its source's ledger, see SPEC.md 8, or because its economy moved to another
+ * server, see SPEC.md 8.1.
+ *
+ * Runs on the caller's open [sqlite.connect]; it never opens a connection itself.
+ */
+.arguments
+sqlite.read
+   table:replica
+   columns
+      source
+   limit:1
+if
+   exists:x:@sqlite.read/*
+   .lambda
+      strings.concat
+         .:"This server is a read-only replica of "
+         get-value:x:@sqlite.read/*/*/source
+      throw:x:-
+         public:bool:true
+         status:int:409
+sqlite.read
+   table:migrations
+   columns
+      server
+      status
+   order:sequence
+   direction:desc
+   limit:1
+if
+   eq:x:@sqlite.read/*/*/status
+      .:departed
+   .lambda
+      strings.concat
+         .:"This economy moved to "
+         get-value:x:@sqlite.read/*/*/server
+      throw:x:-
+         public:bool:true
+         status:int:409

@@ -1,0 +1,52 @@
+/*
+ * Test client helper: signs, with [private], [member]'s delegation of [delegate] as its checkpoint
+ * key in [economy] with [nonce], or its revocation without [delegate], and submits it. Returns what
+ * the server returns.
+ */
+.arguments
+   economy:string
+   private:string
+   member:string
+   delegate:string
+   nonce:string
+.payload
+if
+   exists:x:@.arguments/*/delegate
+   .lambda
+      set-value:x:@.payload
+         execute-file:/modules/logos/lib/canonical.hl
+            fields
+               delegate:x:@.arguments/*/delegate
+               economy:x:@.arguments/*/economy
+               member:x:@.arguments/*/member
+               nonce:x:@.arguments/*/nonce
+               type:checkpoint.delegate
+else
+   set-value:x:@.payload
+      execute-file:/modules/logos/lib/canonical.hl
+         fields
+            economy:x:@.arguments/*/economy
+            member:x:@.arguments/*/member
+            nonce:x:@.arguments/*/nonce
+            type:checkpoint.revoke
+.signature
+set-value:x:@.signature
+   execute-file:/modules/logos/tests/helpers/sign.hl
+      payload:x:@.payload
+      key:x:@.arguments/*/private
+.call
+   member:x:@.arguments/*/member
+   nonce:x:@.arguments/*/nonce
+   signature:x:@.signature
+unwrap:x:@.call/*
+if
+   exists:x:@.arguments/*/delegate
+   .lambda
+      unwrap:x:+/*/*
+      add:x:@.call
+         .
+            delegate:x:@.arguments/*/delegate
+add:x:+
+   get-nodes:x:@.call/*
+execute-file:/modules/logos/lib/delegate.hl
+return-nodes:x:-/*

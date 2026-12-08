@@ -1,0 +1,25 @@
+/*
+ * Creates this server's economy from the founder's signed genesis payload.
+ *
+ * Only root can call it, because whoever installs the server decides which economy it
+ * hosts. The founder's signature, not the root ticket, is what authorises the initial
+ * supply. See SPEC.md, "genesis".
+ */
+.arguments
+   name:string
+   currency:string
+   symbol:string
+   precision:string
+   initial_supply:string
+   founder:string
+   nonce:string
+   signature:string
+
+auth.ticket.verify:root
+semaphore:logos
+   sqlite.connect:logos
+      execute-file:/modules/logos/lib/writable.hl
+      add:x:+
+         get-nodes:x:@.arguments/*
+      execute-file:/modules/logos/lib/genesis.hl
+      return-nodes:x:-/*

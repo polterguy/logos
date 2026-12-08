@@ -1,0 +1,380 @@
+
+/*
+ * Membership and monetary issuance: the governance tests the LOGOS design requires.
+ */
+.arguments
+execute-file:/modules/logos/tests/helpers/genesis.hl
+.founder
+add:x:@.founder
+   get-nodes:x:@execute-file/*
+execute-file:/modules/logos/tests/helpers/wallet.hl
+   economy:x:@.founder/*/economy
+.bob
+add:x:@.bob
+   get-nodes:x:@execute-file/*
+execute-file:/modules/logos/tests/helpers/wallet.hl
+   economy:x:@.founder/*/economy
+.carol
+add:x:@.carol
+   get-nodes:x:@execute-file/*
+execute-file:/modules/logos/tests/helpers/transfer.hl
+   economy:x:@.founder/*/economy
+   private:x:@.founder/*/private
+   sender:x:@.founder/*/public
+   recipient:x:@.bob/*/public
+   amount:50
+   nonce:1
+
+
+// The founder alone is a majority, and admits Bob.
+execute-file:/modules/logos/tests/helpers/propose.hl
+   economy:x:@.founder/*/economy
+   private:x:@.bob/*/private
+   proposer:x:@.bob/*/public
+   type:member.add
+   member:x:@.bob/*/public
+   membership_version:1
+   nonce:gov-test-nonce-0001
+.proposal:x:@execute-file/*/id
+unwrap:x:-
+execute-file:/modules/logos/tests/helpers/vote.hl
+   economy:x:@.founder/*/economy
+   private:x:@.founder/*/private
+   member:x:@.founder/*/public
+   proposal:x:@.proposal
+   vote:yes
+.result
+add:x:@.result
+   get-nodes:x:@execute-file/*
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:single member majority
+   expected:executed
+   actual:x:@.result/*/status
+
+
+// A proposal must reference the current membership version.
+.e
+try
+   execute-file:/modules/logos/tests/helpers/propose.hl
+      economy:x:@.founder/*/economy
+      private:x:@.bob/*/private
+      proposer:x:@.bob/*/public
+      type:mint
+      recipient:x:@.bob/*/public
+      amount:10
+      membership_version:1
+      nonce:gov-test-nonce-0002
+.catch
+   set-value:x:@.e
+      get-value:x:@.arguments/*/message
+execute-file:/modules/logos/tests/helpers/fails.hl
+   name:outdated membership version
+   message:x:@.e
+   contains:current membership version
+
+
+// Exactly half is not enough, the other half executes it.
+execute-file:/modules/logos/tests/helpers/propose.hl
+   economy:x:@.founder/*/economy
+   private:x:@.carol/*/private
+   proposer:x:@.carol/*/public
+   type:mint
+   recipient:x:@.carol/*/public
+   amount:10
+   membership_version:2
+   nonce:gov-test-nonce-0003
+.mint:x:@execute-file/*/id
+unwrap:x:-
+execute-file:/modules/logos/tests/helpers/vote.hl
+   economy:x:@.founder/*/economy
+   private:x:@.founder/*/private
+   member:x:@.founder/*/public
+   proposal:x:@.mint
+   vote:yes
+.result
+add:x:@.result
+   get-nodes:x:@execute-file/*
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:exactly half is insufficient
+   expected:pending
+   actual:x:@.result/*/status
+
+
+// Wallet holders who are not members cannot vote.
+.e
+try
+   execute-file:/modules/logos/tests/helpers/vote.hl
+      economy:x:@.founder/*/economy
+      private:x:@.carol/*/private
+      member:x:@.carol/*/public
+      proposal:x:@.mint
+      vote:yes
+.catch
+   set-value:x:@.e
+      get-value:x:@.arguments/*/message
+execute-file:/modules/logos/tests/helpers/fails.hl
+   name:non-member vote
+   message:x:@.e
+   contains:Only voting members can vote
+
+
+// A member votes only once.
+.e
+try
+   execute-file:/modules/logos/tests/helpers/vote.hl
+      economy:x:@.founder/*/economy
+      private:x:@.founder/*/private
+      member:x:@.founder/*/public
+      proposal:x:@.mint
+      vote:yes
+.catch
+   set-value:x:@.e
+      get-value:x:@.arguments/*/message
+execute-file:/modules/logos/tests/helpers/fails.hl
+   name:duplicate vote
+   message:x:@.e
+   contains:already voted
+
+
+// Bob's yes makes a majority, and the supply grows by exactly the amount.
+execute-file:/modules/logos/tests/helpers/vote.hl
+   economy:x:@.founder/*/economy
+   private:x:@.bob/*/private
+   member:x:@.bob/*/public
+   proposal:x:@.mint
+   vote:yes
+.result
+add:x:@.result
+   get-nodes:x:@execute-file/*
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:majority executes mint
+   expected:executed
+   actual:x:@.result/*/status
+.balance
+set-value:x:@.balance
+   execute-file:/modules/logos/tests/helpers/balance.hl
+      key:x:@.carol/*/public
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:minted balance
+   expected:10
+   actual:x:@.balance
+execute-file:/modules/logos/lib/economy.hl
+.supply:x:@execute-file/*/supply
+unwrap:x:-
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:supply after mint
+   expected:1010
+   actual:x:@.supply
+
+
+// An executed proposal cannot execute again.
+.e
+try
+   execute-file:/modules/logos/tests/helpers/vote.hl
+      economy:x:@.founder/*/economy
+      private:x:@.founder/*/private
+      member:x:@.founder/*/public
+      proposal:x:@.mint
+      vote:no
+.catch
+   set-value:x:@.e
+      get-value:x:@.arguments/*/message
+execute-file:/modules/logos/tests/helpers/fails.hl
+   name:vote on executed proposal
+   message:x:@.e
+   contains:Proposal is executed
+
+
+// A membership change invalidates every other pending proposal.
+execute-file:/modules/logos/tests/helpers/propose.hl
+   economy:x:@.founder/*/economy
+   private:x:@.carol/*/private
+   proposer:x:@.carol/*/public
+   type:mint
+   recipient:x:@.carol/*/public
+   amount:5
+   membership_version:2
+   nonce:gov-test-nonce-0004
+.stale:x:@execute-file/*/id
+unwrap:x:-
+execute-file:/modules/logos/tests/helpers/propose.hl
+   economy:x:@.founder/*/economy
+   private:x:@.carol/*/private
+   proposer:x:@.carol/*/public
+   type:member.add
+   member:x:@.carol/*/public
+   membership_version:2
+   nonce:gov-test-nonce-0005
+.proposal:x:@execute-file/*/id
+unwrap:x:-
+execute-file:/modules/logos/tests/helpers/vote.hl
+   economy:x:@.founder/*/economy
+   private:x:@.founder/*/private
+   member:x:@.founder/*/public
+   proposal:x:@.proposal
+   vote:yes
+execute-file:/modules/logos/tests/helpers/vote.hl
+   economy:x:@.founder/*/economy
+   private:x:@.bob/*/private
+   member:x:@.bob/*/public
+   proposal:x:@.proposal
+   vote:yes
+.e
+try
+   execute-file:/modules/logos/tests/helpers/vote.hl
+      economy:x:@.founder/*/economy
+      private:x:@.founder/*/private
+      member:x:@.founder/*/public
+      proposal:x:@.stale
+      vote:yes
+.catch
+   set-value:x:@.e
+      get-value:x:@.arguments/*/message
+execute-file:/modules/logos/tests/helpers/fails.hl
+   name:membership change invalidates pending proposals
+   message:x:@.e
+   contains:Proposal is invalid
+
+
+// Removing a member keeps their tokens. Three members, so two votes are needed.
+execute-file:/modules/logos/tests/helpers/propose.hl
+   economy:x:@.founder/*/economy
+   private:x:@.founder/*/private
+   proposer:x:@.founder/*/public
+   type:member.remove
+   member:x:@.bob/*/public
+   membership_version:3
+   nonce:gov-test-nonce-0006
+.proposal:x:@execute-file/*/id
+unwrap:x:-
+execute-file:/modules/logos/tests/helpers/vote.hl
+   economy:x:@.founder/*/economy
+   private:x:@.founder/*/private
+   member:x:@.founder/*/public
+   proposal:x:@.proposal
+   vote:yes
+execute-file:/modules/logos/tests/helpers/vote.hl
+   economy:x:@.founder/*/economy
+   private:x:@.carol/*/private
+   member:x:@.carol/*/public
+   proposal:x:@.proposal
+   vote:yes
+.result
+add:x:@.result
+   get-nodes:x:@execute-file/*
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:member removed
+   expected:executed
+   actual:x:@.result/*/status
+.balance
+set-value:x:@.balance
+   execute-file:/modules/logos/tests/helpers/balance.hl
+      key:x:@.bob/*/public
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:removed member keeps tokens
+   expected:50
+   actual:x:@.balance
+
+
+// A proposal that can no longer reach a majority is rejected. Two members remain.
+execute-file:/modules/logos/tests/helpers/propose.hl
+   economy:x:@.founder/*/economy
+   private:x:@.carol/*/private
+   proposer:x:@.carol/*/public
+   type:mint
+   recipient:x:@.carol/*/public
+   amount:1000
+   membership_version:4
+   nonce:gov-test-nonce-0007
+.proposal:x:@execute-file/*/id
+unwrap:x:-
+execute-file:/modules/logos/tests/helpers/vote.hl
+   economy:x:@.founder/*/economy
+   private:x:@.founder/*/private
+   member:x:@.founder/*/public
+   proposal:x:@.proposal
+   vote:no
+.result
+add:x:@.result
+   get-nodes:x:@execute-file/*
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:impossible majority rejects
+   expected:rejected
+   actual:x:@.result/*/status
+
+
+// Remove Carol, then the founder, as the final member, cannot be removed.
+execute-file:/modules/logos/tests/helpers/propose.hl
+   economy:x:@.founder/*/economy
+   private:x:@.founder/*/private
+   proposer:x:@.founder/*/public
+   type:member.remove
+   member:x:@.carol/*/public
+   membership_version:4
+   nonce:gov-test-nonce-0008
+.proposal:x:@execute-file/*/id
+unwrap:x:-
+execute-file:/modules/logos/tests/helpers/vote.hl
+   economy:x:@.founder/*/economy
+   private:x:@.founder/*/private
+   member:x:@.founder/*/public
+   proposal:x:@.proposal
+   vote:yes
+execute-file:/modules/logos/tests/helpers/vote.hl
+   economy:x:@.founder/*/economy
+   private:x:@.carol/*/private
+   member:x:@.carol/*/public
+   proposal:x:@.proposal
+   vote:yes
+.e
+try
+   execute-file:/modules/logos/tests/helpers/propose.hl
+      economy:x:@.founder/*/economy
+      private:x:@.founder/*/private
+      proposer:x:@.founder/*/public
+      type:member.remove
+      member:x:@.founder/*/public
+      membership_version:5
+      nonce:gov-test-nonce-0009
+.catch
+   set-value:x:@.e
+      get-value:x:@.arguments/*/message
+execute-file:/modules/logos/tests/helpers/fails.hl
+   name:final member cannot be removed
+   message:x:@.e
+   contains:final voting member
+
+
+// Minting past the largest supported supply fails, and records nothing.
+execute-file:/modules/logos/tests/helpers/propose.hl
+   economy:x:@.founder/*/economy
+   private:x:@.founder/*/private
+   proposer:x:@.founder/*/public
+   type:mint
+   recipient:x:@.founder/*/public
+   amount:9223372036854775807
+   membership_version:5
+   nonce:gov-test-nonce-0010
+.proposal:x:@execute-file/*/id
+unwrap:x:-
+.e
+try
+   execute-file:/modules/logos/tests/helpers/vote.hl
+      economy:x:@.founder/*/economy
+      private:x:@.founder/*/private
+      member:x:@.founder/*/public
+      proposal:x:@.proposal
+      vote:yes
+.catch
+   set-value:x:@.e
+      get-value:x:@.arguments/*/message
+execute-file:/modules/logos/tests/helpers/fails.hl
+   name:mint overflow
+   message:x:@.e
+   contains:largest supported supply
+sqlite.scalar:"select count(*) from votes where proposal = @proposal"
+   @proposal:x:@.proposal
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:failed execution rolls back the vote
+   expected:0
+   actual:x:@sqlite.scalar

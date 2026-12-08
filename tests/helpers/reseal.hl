@@ -1,0 +1,24 @@
+/*
+ * Test helper: returns the entry hash of SPEC.md 3 for a forged entry, so a test can build a
+ * tampered entry whose hashes are all consistent and that only its signatures can reject.
+ */
+.arguments
+   economy:string
+   operation:string
+   previous:string
+   sequence:string
+   signatures:string
+.signatures
+set-value:x:@.signatures
+   crypto.hash.sha256:x:@.arguments/*/signatures
+.canonical
+set-value:x:@.canonical
+   execute-file:/modules/logos/lib/canonical.hl
+      fields
+         economy:x:@.arguments/*/economy
+         operation:x:@.arguments/*/operation
+         previous:x:@.arguments/*/previous
+         sequence:x:@.arguments/*/sequence
+         signatures:x:@.signatures
+crypto.hash.sha256:x:@.canonical
+return:x:-

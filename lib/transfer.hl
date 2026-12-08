@@ -1,0 +1,182 @@
+/*
+ * Moves [amount] from [sender] to [recipient], authorised by the sender's signature, see SPEC.md 2.3.
+ * [nonce] must be the sender's current nonce plus one. Uses decimal arithmetic, so nothing can wrap
+ * around, and writes both wallets and the ledger entry in one transaction.
+ *
+ * Runs on the caller's open [sqlite.connect], and inside the caller's transaction or lock where
+ * it writes; it never opens a connection itself.
+ */
+.arguments
+   sender:string
+   recipient:string
+   amount:string
+   nonce:string
+   signature:string
+validators.mandatory:x:@.arguments/*/signature
+validators.mandatory:x:@.arguments/*/nonce
+validators.regex:x:@.arguments/*/nonce
+   regex:"^[1-9][0-9]{0,18}$"
+execute-file:/modules/logos/lib/key.hl
+   value:x:@.arguments/*/sender
+execute-file:/modules/logos/lib/key.hl
+   value:x:@.arguments/*/recipient
+execute-file:/modules/logos/lib/amount.hl
+   value:x:@.arguments/*/amount
+if
+   eq:x:@.arguments/*/sender
+      get-value:x:@.arguments/*/recipient
+   .lambda
+      throw:Sender and recipient are the same wallet
+         public:bool:true
+         status:int:400
+execute-file:/modules/logos/lib/economy.hl
+.economy:x:@execute-file/*/id
+unwrap:x:-
+
+.payload
+set-value:x:@.payload
+   execute-file:/modules/logos/lib/canonical.hl
+      fields
+         amount:x:@.arguments/*/amount
+         economy:x:@.economy
+         nonce:x:@.arguments/*/nonce
+         recipient:x:@.arguments/*/recipient
+         sender:x:@.arguments/*/sender
+         type:transfer
+execute-file:/modules/logos/lib/verify.hl
+   payload:x:@.payload
+   key:x:@.arguments/*/sender
+   signature:x:@.arguments/*/signature
+
+// Both wallets must be registered.
+sqlite.read
+   table:wallets
+   where
+      and
+         key.eq:x:@.arguments/*/sender
+if
+   not
+      exists:x:@sqlite.read/*
+   .lambda
+      throw:Sender wallet does not exist
+         public:bool:true
+         status:int:404
+.sender
+add:x:@.sender
+   get-nodes:x:@sqlite.read/*/*
+sqlite.read
+   table:wallets
+   where
+      and
+         key.eq:x:@.arguments/*/recipient
+if
+   not
+      exists:x:@sqlite.read/*
+   .lambda
+      throw:Recipient wallet does not exist
+         public:bool:true
+         status:int:404
+.recipient
+add:x:@.recipient
+   get-nodes:x:@sqlite.read/*/*
+
+// The nonce must be exactly the next one.
+.expected
+set-value:x:@.expected
+   math.add
+      get-value:x:@.sender/*/nonce
+      .:long:1
+.nonce
+set-value:x:@.nonce
+   convert:x:@.arguments/*/nonce
+      type:long
+if
+   neq:x:@.nonce
+      get-value:x:@.expected
+   .lambda
+      strings.concat
+         .:"Wrong nonce, expected "
+         get-value:x:@.expected
+      throw:x:-
+         public:bool:true
+         status:int:409
+
+// Decimal arithmetic, so nothing can wrap around.
+.amount
+set-value:x:@.amount
+   convert:x:@.arguments/*/amount
+      type:decimal
+.sender-balance
+set-value:x:@.sender-balance
+   math.subtract
+      convert:x:@.sender/*/balance
+         type:decimal
+      get-value:x:@.amount
+if
+   lt:x:@.sender-balance
+      .:decimal:0
+   .lambda
+      throw:Insufficient funds
+         public:bool:true
+         status:int:400
+.recipient-balance
+set-value:x:@.recipient-balance
+   math.add
+      convert:x:@.recipient/*/balance
+         type:decimal
+      get-value:x:@.amount
+set-value:x:@.sender-balance
+   convert:x:@.sender-balance
+      type:long
+set-value:x:@.recipient-balance
+   convert:x:@.recipient-balance
+      type:long
+
+.signatures
+   .
+      key:x:@.arguments/*/sender
+      signature:x:@.arguments/*/signature
+unwrap:x:@.signatures/*/*
+.signatures-json
+set-value:x:@.signatures-json
+   lambda2json:x:@.signatures/*
+.operation
+set-value:x:@.operation
+   crypto.hash.sha256:x:@.payload
+
+sqlite.transaction.create
+   .changed
+   set-value:x:@.changed
+      sqlite.update
+         table:wallets
+         values
+            balance:x:@.sender-balance
+            nonce:x:@.nonce
+         where
+            and
+               key.eq:x:@.arguments/*/sender
+               nonce.eq:x:@.sender/*/nonce
+   if
+      neq:x:@.changed
+         .:int:1
+      .lambda
+         throw:Sender wallet changed concurrently
+            public:bool:true
+            status:int:409
+   sqlite.update
+      table:wallets
+      values
+         balance:x:@.recipient-balance
+      where
+         and
+            key.eq:x:@.arguments/*/recipient
+   execute-file:/modules/logos/lib/append.hl
+      type:transfer
+      operation:x:@.operation
+      payload:x:@.payload
+      signatures:x:@.signatures-json
+   sqlite.transaction.commit
+yield
+   operation:x:@.operation
+   sequence:x:@sqlite.transaction.create/*/execute-file/*/sequence
+   hash:x:@sqlite.transaction.create/*/execute-file/*/hash

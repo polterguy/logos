@@ -1,0 +1,77 @@
+/*
+ * Verifies the [signatures] on a checkpoint's [payload], see SPEC.md 5 and 5.1: each by one of
+ * [members], the membership in the checkpoint's snapshot, one key per child node, at most once,
+ * by the member's own key or by a delegate with its [delegation] signed by the member, and by
+ * strictly more than half of the members. Throws a public 400 otherwise. Each signature has
+ * [member], [signature], and for a delegate signature [delegation] with [delegate], [nonce] and
+ * the member's [signature].
+ */
+.arguments
+   economy:string
+   payload:string
+   members:*
+   signatures:*
+// Signed by a majority of that membership, each member once.
+.seen
+for-each:x:@.arguments/*/signatures/*
+   .key:x:@.dp/#/*/member
+   unwrap:x:-
+   for-each:x:@.seen/*
+      if
+         eq:x:@.dp/#
+            get-value:x:@.key
+         .lambda
+            throw:A member signed the checkpoint twice
+               public:bool:true
+               status:int:400
+   unwrap:x:+/*/*
+   add:x:@.seen
+      .
+         .:x:@.key
+   .found:bool:false
+   for-each:x:@.arguments/*/members/*
+      if
+         eq:x:@.dp/#
+            get-value:x:@.key
+         .lambda
+            set-value:x:@.found
+               .:bool:true
+   if
+      eq:x:@.found
+         .:bool:false
+      .lambda
+         throw:Checkpoint is signed by a key that was not a voting member
+            public:bool:true
+            status:int:400
+
+   // Signed by the member's own key, or by the delegate the member signed for.
+   .signer:x:@.key
+   unwrap:x:-
+   if
+      exists:x:@.dp/#/*/delegation
+      .lambda
+         execute-file:/modules/logos/lib/delegation-verify.hl
+            economy:x:@.arguments/*/economy
+            member:x:@.key
+            delegate:x:@.dp/#/*/delegation/*/delegate
+            nonce:x:@.dp/#/*/delegation/*/nonce
+            signature:x:@.dp/#/*/delegation/*/signature
+         validators.mandatory:x:@.dp/#/*/delegation/*/delegate
+         set-value:x:@.signer
+            get-value:x:@.dp/#/*/delegation/*/delegate
+   execute-file:/modules/logos/lib/verify.hl
+      payload:x:@.arguments/*/payload
+      key:x:@.signer
+      signature:x:@.dp/#/*/signature
+if
+   lt
+      get-count:x:@.seen/*
+      math.add
+         math.divide
+            get-count:x:@.arguments/*/members/*
+            .:long:2
+         .:long:1
+   .lambda
+      throw:Checkpoint is signed by fewer than a majority of its members
+         public:bool:true
+         status:int:400

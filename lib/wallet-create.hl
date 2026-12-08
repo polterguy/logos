@@ -1,0 +1,72 @@
+/*
+ * Registers a wallet with balance 0 and nonce 0, see SPEC.md 2.2. The key signs its own registration,
+ * which proves the caller holds the private key and that the key is a valid P-256 key.
+ *
+ * Runs on the caller's open [sqlite.connect], and inside the caller's transaction or lock where
+ * it writes; it never opens a connection itself.
+ */
+.arguments
+   key:string
+   signature:string
+validators.mandatory:x:@.arguments/*/signature
+execute-file:/modules/logos/lib/key.hl
+   value:x:@.arguments/*/key
+execute-file:/modules/logos/lib/economy.hl
+.economy:x:@execute-file/*/id
+unwrap:x:-
+
+.payload
+set-value:x:@.payload
+   execute-file:/modules/logos/lib/canonical.hl
+      fields
+         economy:x:@.economy
+         key:x:@.arguments/*/key
+         type:wallet.create
+execute-file:/modules/logos/lib/verify.hl
+   payload:x:@.payload
+   key:x:@.arguments/*/key
+   signature:x:@.arguments/*/signature
+
+sqlite.read
+   table:wallets
+   columns
+      key
+   where
+      and
+         key.eq:x:@.arguments/*/key
+if
+   exists:x:@sqlite.read/*
+   .lambda
+      throw:Wallet already exists
+         public:bool:true
+         status:int:409
+
+.signatures
+   .
+      key:x:@.arguments/*/key
+      signature:x:@.arguments/*/signature
+unwrap:x:@.signatures/*/*
+.signatures-json
+set-value:x:@.signatures-json
+   lambda2json:x:@.signatures/*
+.operation
+set-value:x:@.operation
+   crypto.hash.sha256:x:@.payload
+
+sqlite.transaction.create
+   sqlite.create
+      table:wallets
+      values
+         key:x:@.arguments/*/key
+         balance:long:0
+         nonce:long:0
+   execute-file:/modules/logos/lib/append.hl
+      type:wallet.create
+      operation:x:@.operation
+      payload:x:@.payload
+      signatures:x:@.signatures-json
+   sqlite.transaction.commit
+yield
+   key:x:@.arguments/*/key
+   sequence:x:@sqlite.transaction.create/*/execute-file/*/sequence
+   hash:x:@sqlite.transaction.create/*/execute-file/*/hash

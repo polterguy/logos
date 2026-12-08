@@ -1,0 +1,77 @@
+/*
+ * Verifies the yes votes that authorised a proposal, for replay, see SPEC.md 7. [signatures] is the
+ * ledger entry's canonical JSON array of {key, signature}, [proposal] the proposal id,
+ * and [members] the voting members at the time, one key per child node. Every signer must be one of
+ * them, at most once, with a valid signature over its yes vote, and strictly more than half of them
+ * must have signed. Throws a public 400 otherwise, and returns the number of signatures.
+ */
+.arguments
+   economy:string
+   proposal:string
+   signatures:string
+   members:*
+json2lambda:x:@.arguments/*/signatures
+.seen
+for-each:x:@json2lambda/*
+   .key:x:@.dp/#/*/key
+   unwrap:x:-
+   execute-file:/modules/logos/lib/key.hl
+      value:x:@.key
+   for-each:x:@.seen/*
+      if
+         eq:x:@.dp/#
+            get-value:x:@.key
+         .lambda
+            throw:A member approved the same proposal twice
+               public:bool:true
+               status:int:400
+   unwrap:x:+/*/*
+   add:x:@.seen
+      .
+         .:x:@.key
+   .member:bool:false
+   for-each:x:@.arguments/*/members/*
+      if
+         eq:x:@.dp/#
+            get-value:x:@.key
+         .lambda
+            set-value:x:@.member
+               .:bool:true
+   if
+      eq:x:@.member
+         .:bool:false
+      .lambda
+         throw:An approval is signed by a key that was not a voting member
+            public:bool:true
+            status:int:400
+   .vote
+   set-value:x:@.vote
+      execute-file:/modules/logos/lib/canonical.hl
+         fields
+            economy:x:@.arguments/*/economy
+            member:x:@.dp/#/*/key
+            proposal:x:@.arguments/*/proposal
+            type:vote
+            vote:yes
+   execute-file:/modules/logos/lib/verify.hl
+      payload:x:@.vote
+      key:x:@.dp/#/*/key
+      signature:x:@.dp/#/*/signature
+.count
+set-value:x:@.count
+   get-count:x:@json2lambda/*
+.required
+set-value:x:@.required
+   math.add
+      math.divide
+         get-count:x:@.arguments/*/members/*
+         .:long:2
+      .:long:1
+if
+   lt:x:@.count
+      get-value:x:@.required
+   .lambda
+      throw:Approved by fewer than a majority of the voting members
+         public:bool:true
+         status:int:400
+return:x:@.count

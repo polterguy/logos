@@ -1,0 +1,167 @@
+
+/*
+ * Replays the whole ledger the way a verifying client does, SPEC.md "Ledger": every entry
+ * links to the previous hash, its operation id is the SHA-256 of its payload, its hash is
+ * recomputed from its fields, and every signature verifies. Also checks that the same state
+ * always produces the same state hash.
+ */
+.arguments
+execute-file:/modules/logos/tests/helpers/genesis.hl
+.founder
+add:x:@.founder
+   get-nodes:x:@execute-file/*
+execute-file:/modules/logos/tests/helpers/wallet.hl
+   economy:x:@.founder/*/economy
+.bob
+add:x:@.bob
+   get-nodes:x:@execute-file/*
+execute-file:/modules/logos/tests/helpers/transfer.hl
+   economy:x:@.founder/*/economy
+   private:x:@.founder/*/private
+   sender:x:@.founder/*/public
+   recipient:x:@.bob/*/public
+   amount:250
+   nonce:1
+execute-file:/modules/logos/tests/helpers/propose.hl
+   economy:x:@.founder/*/economy
+   private:x:@.bob/*/private
+   proposer:x:@.bob/*/public
+   type:member.add
+   member:x:@.bob/*/public
+   membership_version:1
+   nonce:chain-test-nonce-0001
+.proposal:x:@execute-file/*/id
+unwrap:x:-
+execute-file:/modules/logos/tests/helpers/vote.hl
+   economy:x:@.founder/*/economy
+   private:x:@.founder/*/private
+   member:x:@.founder/*/public
+   proposal:x:@.proposal
+   vote:yes
+execute-file:/modules/logos/tests/helpers/propose.hl
+   economy:x:@.founder/*/economy
+   private:x:@.bob/*/private
+   proposer:x:@.bob/*/public
+   type:mint
+   recipient:x:@.bob/*/public
+   amount:40
+   membership_version:2
+   nonce:chain-test-nonce-0002
+.proposal:x:@execute-file/*/id
+unwrap:x:-
+execute-file:/modules/logos/tests/helpers/vote.hl
+   economy:x:@.founder/*/economy
+   private:x:@.founder/*/private
+   member:x:@.founder/*/public
+   proposal:x:@.proposal
+   vote:yes
+execute-file:/modules/logos/tests/helpers/vote.hl
+   economy:x:@.founder/*/economy
+   private:x:@.bob/*/private
+   member:x:@.bob/*/public
+   proposal:x:@.proposal
+   vote:yes
+
+
+// Replaying the ledger.
+sqlite.read
+   table:ledger
+   order:sequence
+   limit:-1
+.previous:0000000000000000000000000000000000000000000000000000000000000000
+.count:long:0
+for-each:x:@sqlite.read/*
+
+   execute-file:/modules/logos/tests/helpers/equal.hl
+      name:previous hash link
+      expected:x:@.previous
+      actual:x:@.dp/#/*/previous
+   .operation
+   set-value:x:@.operation
+      crypto.hash.sha256:x:@.dp/#/*/payload
+   execute-file:/modules/logos/tests/helpers/equal.hl
+      name:operation id
+      expected:x:@.operation
+      actual:x:@.dp/#/*/operation
+   .signatures-hash
+   set-value:x:@.signatures-hash
+      crypto.hash.sha256:x:@.dp/#/*/signatures
+   .entry
+   set-value:x:@.entry
+      execute-file:/modules/logos/lib/canonical.hl
+         fields
+            economy:x:@.founder/*/economy
+            operation:x:@.operation
+            previous:x:@.previous
+            sequence:x:@.dp/#/*/sequence
+            signatures:x:@.signatures-hash
+   .hash
+   set-value:x:@.hash
+      crypto.hash.sha256:x:@.entry
+   execute-file:/modules/logos/tests/helpers/equal.hl
+      name:entry hash
+      expected:x:@.hash
+      actual:x:@.dp/#/*/hash
+
+   // Single signer operations sign the payload, governance operations are signed votes.
+   json2lambda:x:@.dp/#/*/signatures
+   if
+      or
+         eq:x:@.dp/#/*/type
+            .:genesis
+         eq:x:@.dp/#/*/type
+            .:wallet.create
+         eq:x:@.dp/#/*/type
+            .:transfer
+      .lambda
+         crypto.ec.verify:x:@.dp/#/*/payload
+            public-key:x:@json2lambda/0/*/key
+            signature:x:@json2lambda/0/*/signature
+   else
+      for-each:x:@json2lambda/*
+         .vote
+         set-value:x:@.vote
+            execute-file:/modules/logos/lib/canonical.hl
+               fields
+                  economy:x:@.founder/*/economy
+                  member:x:@.dp/#/*/key
+                  proposal:x:@.operation
+                  type:vote
+                  vote:yes
+         crypto.ec.verify:x:@.vote
+            public-key:x:@.dp/#/*/key
+            signature:x:@.dp/#/*/signature
+
+   set-value:x:@.previous
+      get-value:x:@.hash
+   math.increment:x:@.count
+
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:ledger entries replayed
+   expected:5
+   actual:x:@.count
+execute-file:/modules/logos/lib/state.hl
+.state
+add:x:@.state
+   get-nodes:x:@execute-file/*
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:head hash after replay
+   expected:x:@.previous
+   actual:x:@.state/*/ledger_hash
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:supply after mint
+   expected:1040
+   actual:x:@.state/*/supply
+
+
+// The same state always produces the same state hash.
+.first:x:@.state/*/state_hash
+unwrap:x:-
+execute-file:/modules/logos/lib/state.hl
+.state
+add:x:@.state
+   get-nodes:x:@execute-file/*
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:state hash is deterministic
+   expected:x:@.first
+   actual:x:@.state/*/state_hash

@@ -1,0 +1,84 @@
+/*
+ * Marks a ratified [checkpoint] as requested for squashing, see SPEC.md 6, so voting clients
+ * know to verify it and sign the squash. Only the administrator requests a squash, but only a
+ * majority of the current members can authorise it. Returns the squash [payload] they sign.
+ *
+ * Runs on the caller's open [sqlite.connect], inside the caller's [semaphore:logos].
+ */
+.arguments
+   checkpoint:string
+validators.mandatory:x:@.arguments/*/checkpoint
+validators.regex:x:@.arguments/*/checkpoint
+   regex:"^[0-9a-f]{64}$"
+execute-file:/modules/logos/lib/economy.hl
+.economy:x:@execute-file/*/id
+unwrap:x:-
+
+sqlite.read
+   table:checkpoints
+   columns
+      id
+      sequence
+      status
+      squash
+   where
+      and
+         id.eq:x:@.arguments/*/checkpoint
+if
+   not
+      exists:x:@sqlite.read/*
+   .lambda
+      throw:Checkpoint does not exist
+         public:bool:true
+         status:int:404
+.checkpoint
+add:x:@.checkpoint
+   get-nodes:x:@sqlite.read/*/*
+if
+   neq:x:@.checkpoint/*/status
+      .:ratified
+   .lambda
+      throw:Only a ratified checkpoint can be squashed
+         public:bool:true
+         status:int:409
+if
+   neq:x:@.checkpoint/*/squash
+      .:none
+   .lambda
+      strings.concat
+         .:"Squash of this checkpoint is already "
+         get-value:x:@.checkpoint/*/squash
+      throw:x:-
+         public:bool:true
+         status:int:409
+
+// History only shrinks forwards.
+.squashed
+set-value:x:@.squashed
+   sqlite.scalar:"select coalesce(max(sequence), -1) from checkpoints where squash = 'done'"
+if
+   lte
+      get-value:x:@.checkpoint/*/sequence
+      get-value:x:@.squashed
+   .lambda
+      throw:History up to this checkpoint is already squashed
+         public:bool:true
+         status:int:409
+
+sqlite.update
+   table:checkpoints
+   values
+      squash:requested
+   where
+      and
+         id.eq:x:@.checkpoint/*/id
+.payload
+set-value:x:@.payload
+   execute-file:/modules/logos/lib/canonical.hl
+      fields
+         checkpoint:x:@.checkpoint/*/id
+         economy:x:@.economy
+         type:ledger.squash
+yield
+   checkpoint:x:@.checkpoint/*/id
+   payload:x:@.payload

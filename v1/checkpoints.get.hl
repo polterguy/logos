@@ -1,0 +1,43 @@
+/*
+ * Returns checkpoints, newest first, optionally filtered by [status] ("pending", "ratified"
+ * or "superseded"). Pass [status] "ratified" and [limit] 1 for the latest ratified one.
+ */
+.arguments
+   status:string
+   offset:long
+   limit:long
+
+validators.enum:x:@.arguments/*/status
+   .:pending
+   .:ratified
+   .:superseded
+validators.default:x:@.arguments
+   offset:long:0
+   limit:long:25
+validators.integer:x:@.arguments/*/limit
+   min:1
+   max:100
+sqlite.connect:logos
+   sqlite.read
+      table:checkpoints
+      columns
+         id
+         sequence
+         payload
+         previous
+         status
+         squash
+         created
+      order:sequence
+      direction:desc
+      offset:x:@.arguments/*/offset
+      limit:x:@.arguments/*/limit
+      where
+         and
+   if
+      exists:x:@.arguments/*/status
+      .lambda
+         add:x:@sqlite.read/*/where/*/and
+            .
+               status.eq:x:@.arguments/*/status
+   return-nodes:x:@sqlite.read/*

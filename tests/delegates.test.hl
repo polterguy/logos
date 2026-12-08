@@ -1,0 +1,357 @@
+/*
+ * Delegated checkpoint keys: a member's delegate signs checkpoints and squashes for it and nothing
+ * else, delegations cannot be replayed or shared, revoking one stops it at once, and a backup
+ * restores with every delegation verified.
+ *
+ * Ledger built here: 0 genesis, 1 wallet, 2 member.add. Both members delegate.
+ */
+.arguments
+execute-file:/modules/logos/tests/helpers/genesis.hl
+.founder
+add:x:@.founder
+   get-nodes:x:@execute-file/*
+execute-file:/modules/logos/tests/helpers/wallet.hl
+   economy:x:@.founder/*/economy
+.bob
+add:x:@.bob
+   get-nodes:x:@execute-file/*
+execute-file:/modules/logos/tests/helpers/propose.hl
+   economy:x:@.founder/*/economy
+   private:x:@.bob/*/private
+   proposer:x:@.bob/*/public
+   type:member.add
+   member:x:@.bob/*/public
+   membership_version:1
+   nonce:delegate-test-nonce-001
+.proposal:x:@execute-file/*/id
+unwrap:x:-
+execute-file:/modules/logos/tests/helpers/vote.hl
+   economy:x:@.founder/*/economy
+   private:x:@.founder/*/private
+   member:x:@.founder/*/public
+   proposal:x:@.proposal
+   vote:yes
+execute-file:/modules/logos/tests/helpers/key.hl
+.d1
+add:x:@.d1
+   get-nodes:x:@execute-file/*
+execute-file:/modules/logos/tests/helpers/key.hl
+.d2
+add:x:@.d2
+   get-nodes:x:@execute-file/*
+
+
+// Delegating, with the nonce rule, never to the own key, and never to another member's delegate.
+execute-file:/modules/logos/tests/helpers/delegate.hl
+   economy:x:@.founder/*/economy
+   private:x:@.founder/*/private
+   member:x:@.founder/*/public
+   delegate:x:@.d1/*/public
+   nonce:1
+.e
+try
+   execute-file:/modules/logos/tests/helpers/delegate.hl
+      economy:x:@.founder/*/economy
+      private:x:@.founder/*/private
+      member:x:@.founder/*/public
+      delegate:x:@.d1/*/public
+      nonce:1
+.catch
+   set-value:x:@.e
+      get-value:x:@.arguments/*/message
+execute-file:/modules/logos/tests/helpers/fails.hl
+   name:delegation replayed
+   message:x:@.e
+   contains:Wrong nonce, expected 2
+.e
+try
+   execute-file:/modules/logos/tests/helpers/delegate.hl
+      economy:x:@.founder/*/economy
+      private:x:@.bob/*/private
+      member:x:@.bob/*/public
+      delegate:x:@.bob/*/public
+      nonce:1
+.catch
+   set-value:x:@.e
+      get-value:x:@.arguments/*/message
+execute-file:/modules/logos/tests/helpers/fails.hl
+   name:delegation to own key
+   message:x:@.e
+   contains:cannot delegate to its own key
+.e
+try
+   execute-file:/modules/logos/tests/helpers/delegate.hl
+      economy:x:@.founder/*/economy
+      private:x:@.bob/*/private
+      member:x:@.bob/*/public
+      delegate:x:@.d1/*/public
+      nonce:1
+.catch
+   set-value:x:@.e
+      get-value:x:@.arguments/*/message
+execute-file:/modules/logos/tests/helpers/fails.hl
+   name:shared delegate
+   message:x:@.e
+   contains:already another wallet's delegate
+.e
+try
+   execute-file:/modules/logos/tests/helpers/delegate.hl
+      economy:x:@.founder/*/economy
+      private:x:@.d2/*/private
+      member:x:@.bob/*/public
+      delegate:x:@.d2/*/public
+      nonce:1
+.catch
+   set-value:x:@.e
+      get-value:x:@.arguments/*/message
+execute-file:/modules/logos/tests/helpers/fails.hl
+   name:delegation not signed by the member
+   message:x:@.e
+   contains:Signature does not verify
+execute-file:/modules/logos/tests/helpers/delegate.hl
+   economy:x:@.founder/*/economy
+   private:x:@.bob/*/private
+   member:x:@.bob/*/public
+   delegate:x:@.d2/*/public
+   nonce:1
+
+
+// Delegates sign checkpoints, each only for its own member.
+execute-file:/modules/logos/lib/checkpoint-propose.hl
+.cp
+add:x:@.cp
+   get-nodes:x:@execute-file/*
+.signature
+set-value:x:@.signature
+   execute-file:/modules/logos/tests/helpers/sign.hl
+      payload:x:@.cp/*/payload
+      key:x:@.d2/*/private
+.e
+try
+   execute-file:/modules/logos/lib/checkpoint-sign.hl
+      checkpoint:x:@.cp/*/id
+      member:x:@.founder/*/public
+      delegate:x:@.d2/*/public
+      signature:x:@.signature
+.catch
+   set-value:x:@.e
+      get-value:x:@.arguments/*/message
+execute-file:/modules/logos/tests/helpers/fails.hl
+   name:another member's delegate
+   message:x:@.e
+   contains:not the member's current delegate
+.e
+try
+   execute-file:/modules/logos/lib/checkpoint-sign.hl
+      checkpoint:x:@.cp/*/id
+      member:x:@.founder/*/public
+      delegate:x:@.d1/*/public
+      signature:x:@.signature
+.catch
+   set-value:x:@.e
+      get-value:x:@.arguments/*/message
+execute-file:/modules/logos/tests/helpers/fails.hl
+   name:delegate signature by another key
+   message:x:@.e
+   contains:Signature does not verify
+.signature
+set-value:x:@.signature
+   execute-file:/modules/logos/tests/helpers/sign.hl
+      payload:x:@.cp/*/payload
+      key:x:@.d1/*/private
+execute-file:/modules/logos/lib/checkpoint-sign.hl
+   checkpoint:x:@.cp/*/id
+   member:x:@.founder/*/public
+   delegate:x:@.d1/*/public
+   signature:x:@.signature
+.signature
+set-value:x:@.signature
+   execute-file:/modules/logos/tests/helpers/sign.hl
+      payload:x:@.cp/*/payload
+      key:x:@.d2/*/private
+execute-file:/modules/logos/lib/checkpoint-sign.hl
+   checkpoint:x:@.cp/*/id
+   member:x:@.bob/*/public
+   delegate:x:@.d2/*/public
+   signature:x:@.signature
+.status:x:@execute-file/*/status
+unwrap:x:-
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:delegates ratify
+   expected:ratified
+   actual:x:@.status
+
+
+// A delegate cannot vote: only the member's own key does.
+execute-file:/modules/logos/tests/helpers/propose.hl
+   economy:x:@.founder/*/economy
+   private:x:@.bob/*/private
+   proposer:x:@.bob/*/public
+   type:mint
+   recipient:x:@.bob/*/public
+   amount:10
+   membership_version:2
+   nonce:delegate-test-nonce-002
+.mint:x:@execute-file/*/id
+unwrap:x:-
+.e
+try
+   execute-file:/modules/logos/tests/helpers/vote.hl
+      economy:x:@.founder/*/economy
+      private:x:@.d1/*/private
+      member:x:@.founder/*/public
+      proposal:x:@.mint
+      vote:yes
+.catch
+   set-value:x:@.e
+      get-value:x:@.arguments/*/message
+execute-file:/modules/logos/tests/helpers/fails.hl
+   name:delegate votes
+   message:x:@.e
+   contains:Signature does not verify
+
+
+// Revoking stops the delegate at once, and nothing revokes twice.
+execute-file:/modules/logos/tests/helpers/delegate.hl
+   economy:x:@.founder/*/economy
+   private:x:@.founder/*/private
+   member:x:@.founder/*/public
+   nonce:2
+.e
+try
+   execute-file:/modules/logos/tests/helpers/delegate.hl
+      economy:x:@.founder/*/economy
+      private:x:@.founder/*/private
+      member:x:@.founder/*/public
+      nonce:3
+.catch
+   set-value:x:@.e
+      get-value:x:@.arguments/*/message
+execute-file:/modules/logos/tests/helpers/fails.hl
+   name:revoke twice
+   message:x:@.e
+   contains:no delegate to revoke
+execute-file:/modules/logos/lib/squash-request.hl
+   checkpoint:x:@.cp/*/id
+.squash:x:@execute-file/*/payload
+unwrap:x:-
+.signature
+set-value:x:@.signature
+   execute-file:/modules/logos/tests/helpers/sign.hl
+      payload:x:@.squash
+      key:x:@.d1/*/private
+.e
+try
+   execute-file:/modules/logos/lib/squash-sign.hl
+      checkpoint:x:@.cp/*/id
+      member:x:@.founder/*/public
+      delegate:x:@.d1/*/public
+      signature:x:@.signature
+.catch
+   set-value:x:@.e
+      get-value:x:@.arguments/*/message
+execute-file:/modules/logos/tests/helpers/fails.hl
+   name:revoked delegate
+   message:x:@.e
+   contains:not the member's current delegate
+.signature
+set-value:x:@.signature
+   execute-file:/modules/logos/tests/helpers/sign.hl
+      payload:x:@.squash
+      key:x:@.founder/*/private
+execute-file:/modules/logos/lib/squash-sign.hl
+   checkpoint:x:@.cp/*/id
+   member:x:@.founder/*/public
+   signature:x:@.signature
+.signature
+set-value:x:@.signature
+   execute-file:/modules/logos/tests/helpers/sign.hl
+      payload:x:@.squash
+      key:x:@.d2/*/private
+execute-file:/modules/logos/lib/squash-sign.hl
+   checkpoint:x:@.cp/*/id
+   member:x:@.bob/*/public
+   delegate:x:@.d2/*/public
+   signature:x:@.signature
+.status:x:@execute-file/*/status
+unwrap:x:-
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:squash with a delegate
+   expected:done
+   actual:x:@.status
+.proofs
+set-value:x:@.proofs
+   sqlite.scalar:"select group_concat(kind, ',') from (select kind from checkpoint_delegations order by kind, member)"
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:delegation proofs kept
+   expected:"checkpoint,checkpoint,squash"
+   actual:x:@.proofs
+
+
+// A backup carries the delegations, and the restore verifies and keeps them.
+execute-file:/modules/logos/lib/backup.hl
+.backup
+add:x:@.backup
+   get-nodes:x:@execute-file/*
+.call
+   database:logos_test_restore
+   backup
+add:x:@.call/*/backup
+   get-nodes:x:@.backup/*
+add:x:+
+   get-nodes:x:@.call/*
+execute-file:/modules/logos/lib/restore.hl
+.restored
+add:x:@.restored
+   get-nodes:x:@execute-file/*
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:restored state hash
+   expected:x:@.backup/*/state_hash
+   actual:x:@.restored/*/state_hash
+sqlite.connect:logos_test_restore
+   .restored-delegates
+   set-value:x:@.restored-delegates
+      sqlite.scalar:"select group_concat(nonce || ':' || coalesce(delegate, 'none'), ',') from (select nonce, delegate from delegates order by nonce desc)"
+   .restored-proofs
+   set-value:x:@.restored-proofs
+      sqlite.scalar:"select count(*) from checkpoint_delegations"
+.expected
+set-value:x:@.expected
+   strings.concat
+      .:"2:none,1:"
+      get-value:x:@.d2/*/public
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:restored delegations
+   expected:x:@.expected
+   actual:x:@sqlite.connect/*/.restored-delegates
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:restored checkpoint delegation proofs
+   expected:2
+   actual:x:@sqlite.connect/*/.restored-proofs
+
+// A changed delegation, in a checkpoint signature or in the delegates, is rejected.
+.bad
+add:x:@.bad
+   get-nodes:x:@.backup/*
+set-value:x:@.bad/*/checkpoint/*/signatures/*/*/delegation/*/nonce
+   .:7
+add:x:+/*/backup
+   get-nodes:x:@.bad/*
+execute-file:/modules/logos/tests/helpers/restore-fails.hl
+   name:tampered checkpoint delegation
+   contains:Signature does not verify
+   backup
+.bad
+add:x:@.bad
+   get-nodes:x:@.backup/*
+set-value:x:@.bad/*/delegates/0/*/nonce
+   .:9
+add:x:+/*/backup
+   get-nodes:x:@.bad/*
+execute-file:/modules/logos/tests/helpers/restore-fails.hl
+   name:changed delegation nonce
+   contains:Signature does not verify
+   backup
+
+sqlite.connections.flush
+io.file.delete:/data/logos_test_restore.db

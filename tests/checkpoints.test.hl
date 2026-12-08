@@ -1,0 +1,400 @@
+
+/*
+ * Checkpoints and squashing: the squashing tests the LOGOS design requires.
+ *
+ * Ledger built here: 0 genesis, 1 and 2 wallets, 3 transfer, 4 member.add, 5 transfer.
+ * The checkpoint covers sequence 5, so squashing it keeps entries 0 and 4 only.
+ */
+.arguments
+execute-file:/modules/logos/tests/helpers/genesis.hl
+.founder
+add:x:@.founder
+   get-nodes:x:@execute-file/*
+execute-file:/modules/logos/tests/helpers/wallet.hl
+   economy:x:@.founder/*/economy
+.bob
+add:x:@.bob
+   get-nodes:x:@execute-file/*
+execute-file:/modules/logos/tests/helpers/wallet.hl
+   economy:x:@.founder/*/economy
+.carol
+add:x:@.carol
+   get-nodes:x:@execute-file/*
+execute-file:/modules/logos/tests/helpers/transfer.hl
+   economy:x:@.founder/*/economy
+   private:x:@.founder/*/private
+   sender:x:@.founder/*/public
+   recipient:x:@.bob/*/public
+   amount:300
+   nonce:1
+execute-file:/modules/logos/tests/helpers/propose.hl
+   economy:x:@.founder/*/economy
+   private:x:@.bob/*/private
+   proposer:x:@.bob/*/public
+   type:member.add
+   member:x:@.bob/*/public
+   membership_version:1
+   nonce:cp-test-nonce-00001
+.proposal:x:@execute-file/*/id
+unwrap:x:-
+execute-file:/modules/logos/tests/helpers/vote.hl
+   economy:x:@.founder/*/economy
+   private:x:@.founder/*/private
+   member:x:@.founder/*/public
+   proposal:x:@.proposal
+   vote:yes
+execute-file:/modules/logos/tests/helpers/transfer.hl
+   economy:x:@.founder/*/economy
+   private:x:@.founder/*/private
+   sender:x:@.founder/*/public
+   recipient:x:@.carol/*/public
+   amount:100
+   nonce:2
+
+
+// The checkpoint describes exactly the state at the head.
+execute-file:/modules/logos/lib/checkpoint-propose.hl
+.cp
+add:x:@.cp
+   get-nodes:x:@execute-file/*
+execute-file:/modules/logos/lib/state.hl
+.state
+add:x:@.state
+   get-nodes:x:@execute-file/*
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:checkpoint sequence
+   expected:5
+   actual:x:@.cp/*/sequence
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:checkpoint state hash
+   expected:x:@.state/*/state_hash
+   actual:x:@.cp/*/state_hash
+
+
+// A client checks the snapshot against the signed state hash before trusting it.
+sqlite.read
+   table:checkpoints
+   columns
+      snapshot
+   where
+      and
+         id.eq:x:@.cp/*/id
+.snapshot:x:@sqlite.read/*/*/snapshot
+unwrap:x:-
+.snapshot-hash
+set-value:x:@.snapshot-hash
+   crypto.hash.sha256:x:@.snapshot
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:snapshot matches state hash
+   expected:x:@.cp/*/state_hash
+   actual:x:@.snapshot-hash
+
+// Moving balances around, even with the same total supply, changes the hash.
+.fraud
+set-value:x:@.fraud
+   strings.replace:x:@.snapshot
+      .:"\"balance\":\"300\""
+      .:"\"balance\":\"200\""
+set-value:x:@.fraud
+   strings.replace:x:@.fraud
+      .:"\"balance\":\"100\""
+      .:"\"balance\":\"200\""
+.fraud-hash
+set-value:x:@.fraud-hash
+   crypto.hash.sha256:x:@.fraud
+if
+   eq:x:@.fraud-hash
+      get-value:x:@.cp/*/state_hash
+   .lambda
+      throw:"Fraudulent snapshot with redistributed balances produced the signed state hash"
+
+
+// A signature over a checkpoint with another state hash does not count.
+.fake
+set-value:x:@.fake
+   execute-file:/modules/logos/lib/canonical.hl
+      fields
+         economy:x:@.founder/*/economy
+         epoch:1
+         ledger_hash:x:@.state/*/ledger_hash
+         membership_version:2
+         previous:0000000000000000000000000000000000000000000000000000000000000000
+         sequence:5
+         state_hash:x:@.fraud-hash
+         supply:1000
+         type:ledger.checkpoint
+.signature
+set-value:x:@.signature
+   execute-file:/modules/logos/tests/helpers/sign.hl
+      payload:x:@.fake
+      key:x:@.founder/*/private
+.e
+try
+   execute-file:/modules/logos/lib/checkpoint-sign.hl
+      checkpoint:x:@.cp/*/id
+      member:x:@.founder/*/public
+      signature:x:@.signature
+.catch
+   set-value:x:@.e
+      get-value:x:@.arguments/*/message
+execute-file:/modules/logos/tests/helpers/fails.hl
+   name:signature over fraudulent checkpoint
+   message:x:@.e
+   contains:Signature does not verify
+
+
+// Only members in the checkpoint's snapshot sign it.
+.signature
+set-value:x:@.signature
+   execute-file:/modules/logos/tests/helpers/sign.hl
+      payload:x:@.cp/*/payload
+      key:x:@.carol/*/private
+.e
+try
+   execute-file:/modules/logos/lib/checkpoint-sign.hl
+      checkpoint:x:@.cp/*/id
+      member:x:@.carol/*/public
+      signature:x:@.signature
+.catch
+   set-value:x:@.e
+      get-value:x:@.arguments/*/message
+execute-file:/modules/logos/tests/helpers/fails.hl
+   name:non-member checkpoint signature
+   message:x:@.e
+   contains:Only voting members
+
+
+// Half is not a majority, both members ratify it, and nobody signs twice.
+.signature
+set-value:x:@.signature
+   execute-file:/modules/logos/tests/helpers/sign.hl
+      payload:x:@.cp/*/payload
+      key:x:@.founder/*/private
+execute-file:/modules/logos/lib/checkpoint-sign.hl
+   checkpoint:x:@.cp/*/id
+   member:x:@.founder/*/public
+   signature:x:@.signature
+.status:x:@execute-file/*/status
+unwrap:x:-
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:half does not ratify
+   expected:pending
+   actual:x:@.status
+.e
+try
+   execute-file:/modules/logos/lib/checkpoint-sign.hl
+      checkpoint:x:@.cp/*/id
+      member:x:@.founder/*/public
+      signature:x:@.signature
+.catch
+   set-value:x:@.e
+      get-value:x:@.arguments/*/message
+execute-file:/modules/logos/tests/helpers/fails.hl
+   name:duplicate checkpoint signature
+   message:x:@.e
+   contains:already signed
+.signature
+set-value:x:@.signature
+   execute-file:/modules/logos/tests/helpers/sign.hl
+      payload:x:@.cp/*/payload
+      key:x:@.bob/*/private
+execute-file:/modules/logos/lib/checkpoint-sign.hl
+   checkpoint:x:@.cp/*/id
+   member:x:@.bob/*/public
+   signature:x:@.signature
+.status:x:@execute-file/*/status
+unwrap:x:-
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:majority ratifies
+   expected:ratified
+   actual:x:@.status
+
+
+// A squash needs the administrator's request first.
+.squash
+set-value:x:@.squash
+   execute-file:/modules/logos/lib/canonical.hl
+      fields
+         checkpoint:x:@.cp/*/id
+         economy:x:@.founder/*/economy
+         type:ledger.squash
+.signature
+set-value:x:@.signature
+   execute-file:/modules/logos/tests/helpers/sign.hl
+      payload:x:@.squash
+      key:x:@.founder/*/private
+.e
+try
+   execute-file:/modules/logos/lib/squash-sign.hl
+      checkpoint:x:@.cp/*/id
+      member:x:@.founder/*/public
+      signature:x:@.signature
+.catch
+   set-value:x:@.e
+      get-value:x:@.arguments/*/message
+execute-file:/modules/logos/tests/helpers/fails.hl
+   name:unrequested squash
+   message:x:@.e
+   contains:No squash of this checkpoint is requested
+execute-file:/modules/logos/lib/squash-request.hl
+   checkpoint:x:@.cp/*/id
+.requested:x:@execute-file/*/payload
+unwrap:x:-
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:squash payload
+   expected:x:@.squash
+   actual:x:@.requested
+
+
+// Insufficient signatures delete nothing.
+execute-file:/modules/logos/lib/squash-sign.hl
+   checkpoint:x:@.cp/*/id
+   member:x:@.founder/*/public
+   signature:x:@.signature
+.status:x:@execute-file/*/status
+unwrap:x:-
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:half does not squash
+   expected:requested
+   actual:x:@.status
+.entries
+set-value:x:@.entries
+   sqlite.scalar:select count(*) from ledger
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:nothing deleted before majority
+   expected:6
+   actual:x:@.entries
+
+
+// The majority squashes: only genesis and the membership entry remain.
+.signature
+set-value:x:@.signature
+   execute-file:/modules/logos/tests/helpers/sign.hl
+      payload:x:@.squash
+      key:x:@.bob/*/private
+execute-file:/modules/logos/lib/squash-sign.hl
+   checkpoint:x:@.cp/*/id
+   member:x:@.bob/*/public
+   signature:x:@.signature
+.status:x:@execute-file/*/status
+unwrap:x:-
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:majority squashes
+   expected:done
+   actual:x:@.status
+.kept
+set-value:x:@.kept
+   sqlite.scalar:"select group_concat(sequence || ':' || type, ',') from (select sequence, type from ledger order by sequence)"
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:kept entries
+   expected:"0:genesis,4:member.add"
+   actual:x:@.kept
+
+
+// Squashing changes no balance, no commitment, and no replay protection.
+execute-file:/modules/logos/lib/state.hl
+.after
+add:x:@.after
+   get-nodes:x:@execute-file/*
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:state hash after squash
+   expected:x:@.cp/*/state_hash
+   actual:x:@.after/*/state_hash
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:ledger head after squash
+   expected:x:@.state/*/ledger_hash
+   actual:x:@.after/*/ledger_hash
+.e
+try
+   execute-file:/modules/logos/tests/helpers/transfer.hl
+      economy:x:@.founder/*/economy
+      private:x:@.founder/*/private
+      sender:x:@.founder/*/public
+      recipient:x:@.carol/*/public
+      amount:100
+      nonce:2
+.catch
+   set-value:x:@.e
+      get-value:x:@.arguments/*/message
+execute-file:/modules/logos/tests/helpers/fails.hl
+   name:replay after squash
+   message:x:@.e
+   contains:Wrong nonce
+
+
+// The economy continues, and links the new entry to the unchanged head.
+execute-file:/modules/logos/tests/helpers/transfer.hl
+   economy:x:@.founder/*/economy
+   private:x:@.founder/*/private
+   sender:x:@.founder/*/public
+   recipient:x:@.carol/*/public
+   amount:50
+   nonce:3
+sqlite.read
+   table:ledger
+   columns
+      previous
+   where
+      and
+         sequence.eq:long:6
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:entry after squash links to head
+   expected:x:@.state/*/ledger_hash
+   actual:x:@sqlite.read/*/*/previous
+
+
+// The next checkpoint links to the previous ratified one, and a newer proposal supersedes it.
+execute-file:/modules/logos/lib/checkpoint-propose.hl
+.second:x:@execute-file/*/id
+unwrap:x:-
+sqlite.read
+   table:checkpoints
+   columns
+      previous
+   where
+      and
+         id.eq:x:@.second
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:checkpoint chain
+   expected:x:@.cp/*/id
+   actual:x:@sqlite.read/*/*/previous
+.e
+try
+   execute-file:/modules/logos/lib/checkpoint-propose.hl
+.catch
+   set-value:x:@.e
+      get-value:x:@.arguments/*/message
+execute-file:/modules/logos/tests/helpers/fails.hl
+   name:one checkpoint per sequence
+   message:x:@.e
+   contains:already exists
+execute-file:/modules/logos/tests/helpers/transfer.hl
+   economy:x:@.founder/*/economy
+   private:x:@.founder/*/private
+   sender:x:@.founder/*/public
+   recipient:x:@.carol/*/public
+   amount:50
+   nonce:4
+execute-file:/modules/logos/lib/checkpoint-propose.hl
+.e
+try
+   execute-file:/modules/logos/lib/squash-request.hl
+      checkpoint:x:@.second
+.catch
+   set-value:x:@.e
+      get-value:x:@.arguments/*/message
+execute-file:/modules/logos/tests/helpers/fails.hl
+   name:superseded checkpoint cannot be squashed
+   message:x:@.e
+   contains:Only a ratified checkpoint
+.e
+try
+   execute-file:/modules/logos/lib/squash-request.hl
+      checkpoint:x:@.cp/*/id
+.catch
+   set-value:x:@.e
+      get-value:x:@.arguments/*/message
+execute-file:/modules/logos/tests/helpers/fails.hl
+   name:squash twice
+   message:x:@.e
+   contains:already done

@@ -1,0 +1,13 @@
+/*
+ * Test helper: returns the balance of wallet [key].
+ */
+.arguments
+   key:string
+sqlite.read
+   table:wallets
+   columns
+      balance
+   where
+      and
+         key.eq:x:@.arguments/*/key
+return:x:@sqlite.read/*/*/balance

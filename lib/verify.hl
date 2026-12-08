@@ -1,0 +1,19 @@
+/*
+ * Verifies [signature], a base64 DER ECDSA P-256 / SHA-256 signature, of [payload] using [key], a
+ * base64 SubjectPublicKeyInfo, and throws a public 400 if it does not verify.
+ */
+.arguments
+   payload:string
+   key:string
+   signature:string
+try
+   crypto.ec.verify:x:@.arguments/*/payload
+      public-key:x:@.arguments/*/key
+      signature:x:@.arguments/*/signature
+.catch
+   strings.concat
+      .:"Signature does not verify: "
+      get-value:x:@.arguments/*/message
+   throw:x:-
+      public:bool:true
+      status:int:400

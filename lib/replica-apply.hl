@@ -1,0 +1,27 @@
+/*
+ * Replays [entries], ledger entries as a replica's source returns them, in order, on top of this
+ * database's ledger head, see SPEC.md 8. Each entry is verified by lib/replay-entry.hl, and the
+ * first one that fails stops the replay with its error; the entries before it stay applied.
+ * Returns the number of entries [applied] and the new head's [sequence].
+ *
+ * Runs on the caller's open [sqlite.connect], inside the caller's [semaphore:logos].
+ */
+.arguments
+   entries:*
+.applied:long:0
+for-each:x:@.arguments/*/entries/*
+   .call
+      entry
+   add:x:@.call/*/entry
+      get-nodes:x:@.dp/#/*
+   add:x:+
+      get-nodes:x:@.call/*
+   execute-file:/modules/logos/lib/replay-entry.hl
+   set-value:x:@.applied
+      math.add
+         get-value:x:@.applied
+         .:long:1
+execute-file:/modules/logos/lib/economy.hl
+yield
+   applied:x:@.applied
+   sequence:x:@execute-file/*/sequence

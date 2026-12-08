@@ -1,0 +1,28 @@
+/*
+ * Test client helper: proposes a checkpoint at the head and has the members with the private
+ * keys in [signers] sign it, each child a node with [public] and [private]. Returns the
+ * checkpoint's [id], [payload] and [status].
+ */
+.arguments
+   signers:*
+execute-file:/modules/logos/lib/checkpoint-propose.hl
+.cp
+add:x:@.cp
+   get-nodes:x:@execute-file/*
+.status:pending
+for-each:x:@.arguments/*/signers/*
+   .signature
+   set-value:x:@.signature
+      execute-file:/modules/logos/tests/helpers/sign.hl
+         payload:x:@.cp/*/payload
+         key:x:@.dp/#/*/private
+   execute-file:/modules/logos/lib/checkpoint-sign.hl
+      checkpoint:x:@.cp/*/id
+      member:x:@.dp/#/*/public
+      signature:x:@.signature
+   set-value:x:@.status
+      get-value:x:@execute-file/*/status
+yield
+   id:x:@.cp/*/id
+   payload:x:@.cp/*/payload
+   status:x:@.status

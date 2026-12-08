@@ -1,0 +1,44 @@
+/*
+ * Parses a canonical [payload] someone else produced, for replay, see SPEC.md 7. Throws a public 400
+ * unless its field names, in order, are exactly the comma separated [names], and unless it is
+ * byte for byte the canonical JSON of its own fields. Returns the fields.
+ */
+.arguments
+   payload:string
+   names:string
+validators.mandatory:x:@.arguments/*/payload
+json2lambda:x:@.arguments/*/payload
+.names
+for-each:x:@json2lambda/*
+   get-name:x:@.dp/#
+   unwrap:x:+/*/*
+   add:x:@.names
+      .
+         .:x:@get-name
+strings.join:x:@.names/*
+   .:,
+if
+   neq:x:@strings.join
+      get-value:x:@.arguments/*/names
+   .lambda
+      strings.concat
+         .:"Payload fields are not "
+         get-value:x:@.arguments/*/names
+      throw:x:-
+         public:bool:true
+         status:int:400
+.call
+   fields
+add:x:@.call/*/fields
+   get-nodes:x:@json2lambda/*
+add:x:+
+   get-nodes:x:@.call/*
+execute-file:/modules/logos/lib/canonical.hl
+if
+   neq:x:@execute-file
+      get-value:x:@.arguments/*/payload
+   .lambda
+      throw:Payload is not canonical JSON
+         public:bool:true
+         status:int:400
+return-nodes:x:@json2lambda/*

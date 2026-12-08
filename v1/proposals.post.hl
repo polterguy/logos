@@ -1,0 +1,24 @@
+/*
+ * Creates a mint, member.add, member.remove or server.migrate proposal, signed by its proposer.
+ * See SPEC.md, "Proposals".
+ */
+.arguments
+   type:string
+   proposer:string
+   nonce:string
+   expires:string
+   membership_version:string
+   recipient:string
+   amount:string
+   reason:string
+   member:string
+   server:string
+   signature:string
+
+semaphore:logos
+   sqlite.connect:logos
+      execute-file:/modules/logos/lib/writable.hl
+      add:x:+
+         get-nodes:x:@.arguments/*
+      execute-file:/modules/logos/lib/proposal-create.hl
+      return-nodes:x:-/*

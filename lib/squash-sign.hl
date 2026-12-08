@@ -1,0 +1,153 @@
+/*
+ * Records a current voting member's signature authorising the requested squash of a ratified
+ * [checkpoint], see SPEC.md 6. Once strictly more than half of the current members signed, it
+ * deletes, in the same transaction, the wallet.create, transfer and mint entries up to the
+ * checkpoint's sequence. Genesis, membership and migration entries are kept forever. Balances, nonces,
+ * the ledger head and the state hash do not change. With [delegate], the member's delegated
+ * checkpoint key signed instead, see SPEC.md 5.1, and the delegation is kept as proof. Returns
+ * the squash [status], its [signatures] and the signatures [required].
+ *
+ * Runs on the caller's open [sqlite.connect], inside the caller's [semaphore:logos].
+ */
+.arguments
+   checkpoint:string
+   member:string
+   signature:string
+   delegate:string
+validators.mandatory:x:@.arguments/*/checkpoint
+validators.regex:x:@.arguments/*/checkpoint
+   regex:"^[0-9a-f]{64}$"
+validators.mandatory:x:@.arguments/*/signature
+execute-file:/modules/logos/lib/key.hl
+   value:x:@.arguments/*/member
+execute-file:/modules/logos/lib/economy.hl
+.economy:x:@execute-file/*/id
+unwrap:x:-
+
+sqlite.read
+   table:checkpoints
+   columns
+      id
+      sequence
+      squash
+   where
+      and
+         id.eq:x:@.arguments/*/checkpoint
+if
+   not
+      exists:x:@sqlite.read/*
+   .lambda
+      throw:Checkpoint does not exist
+         public:bool:true
+         status:int:404
+.checkpoint
+add:x:@.checkpoint
+   get-nodes:x:@sqlite.read/*/*
+if
+   neq:x:@.checkpoint/*/squash
+      .:requested
+   .lambda
+      throw:No squash of this checkpoint is requested
+         public:bool:true
+         status:int:409
+
+.payload
+set-value:x:@.payload
+   execute-file:/modules/logos/lib/canonical.hl
+      fields
+         checkpoint:x:@.checkpoint/*/id
+         economy:x:@.economy
+         type:ledger.squash
+execute-file:/modules/logos/lib/signer.hl
+   payload:x:@.payload
+   member:x:@.arguments/*/member
+   signature:x:@.arguments/*/signature
+   delegate:x:@.arguments/*/delegate
+.delegation
+add:x:@.delegation
+   get-nodes:x:@execute-file/*
+
+// Deleting shared history is authorised by the current membership.
+sqlite.read
+   table:members
+   columns
+      key
+   where
+      and
+         key.eq:x:@.arguments/*/member
+if
+   not
+      exists:x:@sqlite.read/*
+   .lambda
+      throw:Only voting members can authorise a squash
+         public:bool:true
+         status:int:403
+sqlite.read
+   table:checkpoint_signatures
+   columns
+      member
+   where
+      and
+         checkpoint.eq:x:@.checkpoint/*/id
+         kind.eq:squash
+         member.eq:x:@.arguments/*/member
+if
+   exists:x:@sqlite.read/*
+   .lambda
+      throw:Member has already signed this squash
+         public:bool:true
+         status:int:409
+
+sqlite.transaction.create
+   sqlite.create
+      table:checkpoint_signatures
+      values
+         checkpoint:x:@.checkpoint/*/id
+         kind:squash
+         member:x:@.arguments/*/member
+         signature:x:@.arguments/*/signature
+   if
+      exists:x:@.delegation/*
+      .lambda
+         sqlite.create
+            table:checkpoint_delegations
+            values
+               checkpoint:x:@.checkpoint/*/id
+               kind:squash
+               member:x:@.arguments/*/member
+               delegate:x:@.delegation/*/delegate
+               nonce:x:@.delegation/*/nonce
+               signature:x:@.delegation/*/signature
+   .required
+   set-value:x:@.required
+      math.add
+         math.divide
+            sqlite.scalar:select count(*) from members
+            .:long:2
+         .:long:1
+   .signatures
+   set-value:x:@.signatures
+      sqlite.scalar:"select count(*) from checkpoint_signatures where checkpoint = @id and kind = 'squash'"
+         @id:x:@.checkpoint/*/id
+   .status:requested
+   if
+      mte
+         get-value:x:@.signatures
+         get-value:x:@.required
+      .lambda
+         sqlite.execute:"delete from ledger where sequence <= @sequence and type in ('wallet.create', 'transfer', 'mint')"
+            @sequence:x:@.checkpoint/*/sequence
+         sqlite.update
+            table:checkpoints
+            values
+               squash:done
+            where
+               and
+                  id.eq:x:@.checkpoint/*/id
+         set-value:x:@.status
+            .:done
+   sqlite.transaction.commit
+yield
+   status:x:@sqlite.transaction.create/*/.status
+   signatures:x:@sqlite.transaction.create/*/.signatures
+   required:x:@sqlite.transaction.create/*/.required

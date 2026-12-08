@@ -1,0 +1,46 @@
+/*
+ * Returns proposals, newest first, optionally filtered by [status]
+ * ("pending", "executed", "rejected" or "invalid").
+ */
+.arguments
+   status:string
+   offset:long
+   limit:long
+
+validators.enum:x:@.arguments/*/status
+   .:pending
+   .:executed
+   .:rejected
+   .:invalid
+validators.default:x:@.arguments
+   offset:long:0
+   limit:long:25
+validators.integer:x:@.arguments/*/limit
+   min:1
+   max:100
+sqlite.connect:logos
+   sqlite.read
+      table:proposals
+      columns
+         id
+         type
+         payload
+         proposer
+         signature
+         membership_version
+         expires
+         status
+         created
+      order:created
+      direction:desc
+      offset:x:@.arguments/*/offset
+      limit:x:@.arguments/*/limit
+      where
+         and
+   if
+      exists:x:@.arguments/*/status
+      .lambda
+         add:x:@sqlite.read/*/where/*/and
+            .
+               status.eq:x:@.arguments/*/status
+   return-nodes:x:@sqlite.read/*

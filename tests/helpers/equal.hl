@@ -1,0 +1,22 @@
+/*
+ * Test helper: throws unless [actual] equals [expected], naming the check with [name].
+ */
+.arguments
+   name:string
+   expected:string
+   actual:string
+if
+   neq
+      convert:x:@.arguments/*/actual
+         type:string
+      convert:x:@.arguments/*/expected
+         type:string
+   .lambda
+      strings.concat
+         get-value:x:@.arguments/*/name
+         .:": expected '"
+         get-value:x:@.arguments/*/expected
+         .:"' but got '"
+         get-value:x:@.arguments/*/actual
+         .:"'"
+      throw:x:-

@@ -1,0 +1,39 @@
+
+/*
+ * Runs every "*.test.hl" file in this folder, each against a fresh "logos_test" SQLite
+ * database created from the module's own schema, and returns "passed" or the failure
+ * message for each file. The production "logos" database is never touched. The tests act as a
+ * client, through the executable files in "helpers/".
+ *
+ * Run it as root, for example from the Dashboard's Hyperlambda evaluator:
+ *
+ *    io.file.execute:/modules/logos/tests/run.hl
+ */
+.arguments
+io.file.list:/modules/logos/tests/
+.results
+for-each:x:@io.file.list/*
+   if
+      strings.ends-with:x:@.dp/#
+         .:.test.hl
+      .lambda
+
+         // Fresh database for every test file.
+         .result:passed
+         try
+            execute-file:/modules/logos/lib/database-create.hl
+               name:logos_test
+            sqlite.connect:logos_test
+               io.file.execute:x:@.dp/#
+         .catch
+            set-value:x:@.result
+               get-value:x:@.arguments/*/message
+         unwrap:x:+/*/*/*
+         add:x:@.results
+            .
+               .
+                  file:x:@.dp/#
+                  result:x:@.result
+sqlite.connections.flush
+io.file.delete:/data/logos_test.db
+return-nodes:x:@.results/*

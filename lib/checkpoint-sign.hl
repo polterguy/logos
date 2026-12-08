@@ -1,0 +1,142 @@
+/*
+ * Records a member's signature over a pending checkpoint's payload, see SPEC.md 5, and ratifies
+ * the checkpoint once strictly more than half of the members in its own snapshot signed it.
+ * Only those members can sign: the membership that existed at the checkpoint's sequence.
+ * With [delegate], the member's delegated checkpoint key signed instead of the member's own key,
+ * see SPEC.md 5.1, and the delegation is kept with the signature as proof.
+ * Returns the checkpoint's [status], its [signatures] and the signatures [required].
+ *
+ * Runs on the caller's open [sqlite.connect], inside the caller's [semaphore:logos].
+ */
+.arguments
+   checkpoint:string
+   member:string
+   signature:string
+   delegate:string
+validators.mandatory:x:@.arguments/*/checkpoint
+validators.regex:x:@.arguments/*/checkpoint
+   regex:"^[0-9a-f]{64}$"
+validators.mandatory:x:@.arguments/*/signature
+execute-file:/modules/logos/lib/key.hl
+   value:x:@.arguments/*/member
+
+sqlite.read
+   table:checkpoints
+   where
+      and
+         id.eq:x:@.arguments/*/checkpoint
+if
+   not
+      exists:x:@sqlite.read/*
+   .lambda
+      throw:Checkpoint does not exist
+         public:bool:true
+         status:int:404
+.checkpoint
+add:x:@.checkpoint
+   get-nodes:x:@sqlite.read/*/*
+if
+   neq:x:@.checkpoint/*/status
+      .:pending
+   .lambda
+      strings.concat
+         .:"Checkpoint is "
+         get-value:x:@.checkpoint/*/status
+      throw:x:-
+         public:bool:true
+         status:int:409
+
+// The member signs the exact payload the server stored.
+execute-file:/modules/logos/lib/signer.hl
+   payload:x:@.checkpoint/*/payload
+   member:x:@.arguments/*/member
+   signature:x:@.arguments/*/signature
+   delegate:x:@.arguments/*/delegate
+.delegation
+add:x:@.delegation
+   get-nodes:x:@execute-file/*
+
+// The signer must be a member in the checkpoint's own snapshot.
+json2lambda:x:@.checkpoint/*/snapshot
+.member:bool:false
+for-each:x:@json2lambda/*/members/*
+   if
+      eq:x:@.dp/#
+         get-value:x:@.arguments/*/member
+      .lambda
+         set-value:x:@.member
+            .:bool:true
+if
+   eq:x:@.member
+      .:bool:false
+   .lambda
+      throw:Only voting members at the checkpoint's sequence can sign it
+         public:bool:true
+         status:int:403
+sqlite.read
+   table:checkpoint_signatures
+   columns
+      member
+   where
+      and
+         checkpoint.eq:x:@.checkpoint/*/id
+         kind.eq:checkpoint
+         member.eq:x:@.arguments/*/member
+if
+   exists:x:@sqlite.read/*
+   .lambda
+      throw:Member has already signed this checkpoint
+         public:bool:true
+         status:int:409
+
+.required
+set-value:x:@.required
+   math.add
+      math.divide
+         get-count:x:@json2lambda/*/members/*
+         .:long:2
+      .:long:1
+sqlite.transaction.create
+   sqlite.create
+      table:checkpoint_signatures
+      values
+         checkpoint:x:@.checkpoint/*/id
+         kind:checkpoint
+         member:x:@.arguments/*/member
+         signature:x:@.arguments/*/signature
+   if
+      exists:x:@.delegation/*
+      .lambda
+         sqlite.create
+            table:checkpoint_delegations
+            values
+               checkpoint:x:@.checkpoint/*/id
+               kind:checkpoint
+               member:x:@.arguments/*/member
+               delegate:x:@.delegation/*/delegate
+               nonce:x:@.delegation/*/nonce
+               signature:x:@.delegation/*/signature
+   .signatures
+   set-value:x:@.signatures
+      sqlite.scalar:"select count(*) from checkpoint_signatures where checkpoint = @id and kind = 'checkpoint'"
+         @id:x:@.checkpoint/*/id
+   .status:pending
+   if
+      mte
+         get-value:x:@.signatures
+         get-value:x:@.required
+      .lambda
+         sqlite.update
+            table:checkpoints
+            values
+               status:ratified
+            where
+               and
+                  id.eq:x:@.checkpoint/*/id
+         set-value:x:@.status
+            .:ratified
+   sqlite.transaction.commit
+yield
+   status:x:@sqlite.transaction.create/*/.status
+   signatures:x:@sqlite.transaction.create/*/.signatures
+   required:x:@.required

@@ -1,0 +1,85 @@
+/*
+ * Returns a portable recovery backup of the economy, see SPEC.md 7: every ledger entry still
+ * held, and the current state with its state hash. A squashed ledger no longer holds the entries up
+ * to its latest squash, so the backup also carries that squash's checkpoint, with its snapshot and
+ * signatures, and [compacted_to] is its sequence, or -1. It also holds every wallet's latest
+ * signed delegation or revocation, see SPEC.md 5.1. It holds no private key, because the server
+ * never has one. Anybody can verify or restore it with lib/restore.hl, without the original server.
+ *
+ * Runs on the caller's open [sqlite.connect]; it never opens a connection itself.
+ */
+.arguments
+execute-file:/modules/logos/lib/economy.hl
+.economy:x:@execute-file/*/id
+unwrap:x:-
+.result
+   format:logos-backup/1
+   economy:x:@.economy
+   compacted_to
+   entries
+unwrap:x:@.result/*
+set-value:x:@.result/*/compacted_to
+   sqlite.scalar:"select coalesce(max(sequence), -1) from checkpoints where squash = 'done'"
+sqlite.read
+   table:ledger
+   columns
+      sequence
+      previous
+      operation
+      type
+      algorithm
+      payload
+      signatures
+      hash
+   order:sequence
+   limit:-1
+add:x:@.result/*/entries
+   get-nodes:x:@sqlite.read/*
+
+// The checkpoint of the latest squash, if any.
+.squashed
+set-value:x:@.squashed
+   sqlite.scalar:"select id from checkpoints where squash = 'done' order by sequence desc limit 1"
+if
+   not
+      null:x:@.squashed
+   .lambda
+      execute-file:/modules/logos/lib/checkpoint-export.hl
+         id:x:@.squashed
+      add:x:@.result
+         .
+            checkpoint
+      add:x:@.result/*/checkpoint
+         get-nodes:x:@execute-file/*
+
+// Every wallet's latest delegation or revocation, so a restore keeps the nonces.
+sqlite.read
+   table:delegates
+   columns
+      member
+      delegate
+      nonce
+      signature
+   order:member
+   limit:-1
+add:x:@.result
+   .
+      delegates
+add:x:@.result/*/delegates
+   get-nodes:x:@sqlite.read/*
+
+// The current state, as the canonical JSON its hash covers.
+execute-file:/modules/logos/lib/state.hl
+.state
+add:x:@.state
+   get-nodes:x:@execute-file/*
+.state-hash:x:@.state/*/state_hash
+unwrap:x:-
+remove-nodes:x:@.state/*/state_hash
+lambda2json:x:@.state/*
+unwrap:x:+/*/*
+add:x:@.result
+   .
+      state:x:@lambda2json
+      state_hash:x:@.state-hash
+return-nodes:x:@.result/*

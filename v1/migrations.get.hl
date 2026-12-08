@@ -1,0 +1,19 @@
+/*
+ * Returns every server migration of the economy, oldest first: the [sequence] of its ledger
+ * entry, the [epoch] it started, the [server] the economy moved to, and its [status] on this
+ * server, "departed" if the economy left this server, "arrived" if it lives here now. A client
+ * only sends writes to the server the latest migration names. See SPEC.md 8.1.
+ */
+.arguments
+
+sqlite.connect:logos
+   sqlite.read
+      table:migrations
+      columns
+         sequence
+         epoch
+         server
+         status
+      order:sequence
+      limit:-1
+   return-nodes:x:-/*

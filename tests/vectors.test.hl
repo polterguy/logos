@@ -1,0 +1,98 @@
+
+/*
+ * Replays test-vectors/v1.json, which was produced outside Magic (OpenSSL signatures, a
+ * separate JSON serialiser and SHA-256), through the real server slots. Proves that the
+ * server rebuilds byte-identical payloads, accepts signatures from another implementation,
+ * and computes the same ledger hashes and state hash.
+ */
+.arguments
+io.file.load:/modules/logos/test-vectors/v1.json
+json2lambda:x:-
+.v
+add:x:@.v
+   get-nodes:x:@json2lambda/*
+
+// Genesis from the vector's fields gives the vector's economy id.
+add:x:+
+   get-nodes:x:@.v/*/operations/0/*/fields/*
+execute-file:/modules/logos/lib/genesis.hl
+.genesis
+add:x:@.genesis
+   get-nodes:x:@execute-file/*
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:economy id
+   expected:x:@.v/*/economy
+   actual:x:@.genesis/*/economy
+
+add:x:+
+   get-nodes:x:@.v/*/operations/1/*/fields/*
+execute-file:/modules/logos/lib/wallet-create.hl
+// The invalid operations are rejected, each with its expected error, before the valid transfer.
+for-each:x:@.v/*/invalid/*
+   .e
+   try
+      add:x:+
+         get-nodes:x:@.dp/#/*/fields/*
+      execute-file:/modules/logos/lib/transfer.hl
+   .catch
+      set-value:x:@.e
+         get-value:x:@.arguments/*/message
+   execute-file:/modules/logos/tests/helpers/fails.hl
+      name:x:@.dp/#/*/why
+      message:x:@.e
+      contains:x:@.dp/#/*/error
+
+add:x:+
+   get-nodes:x:@.v/*/operations/2/*/fields/*
+execute-file:/modules/logos/lib/transfer.hl
+
+// Every stored entry matches the vector byte for byte.
+for-each:x:@.v/*/operations/*
+   sqlite.read
+      table:ledger
+      where
+         and
+            sequence.eq:x:@.dp/#/*/sequence
+   execute-file:/modules/logos/tests/helpers/equal.hl
+      name:payload
+      expected:x:@.dp/#/*/payload
+      actual:x:@sqlite.read/*/*/payload
+   execute-file:/modules/logos/tests/helpers/equal.hl
+      name:signatures
+      expected:x:@.dp/#/*/signatures
+      actual:x:@sqlite.read/*/*/signatures
+   execute-file:/modules/logos/tests/helpers/equal.hl
+      name:operation id
+      expected:x:@.dp/#/*/operation
+      actual:x:@sqlite.read/*/*/operation
+   execute-file:/modules/logos/tests/helpers/equal.hl
+      name:entry hash
+      expected:x:@.dp/#/*/hash
+      actual:x:@sqlite.read/*/*/hash
+
+// The state and its hash match.
+execute-file:/modules/logos/lib/state.hl
+.state
+add:x:@.state
+   get-nodes:x:@execute-file/*
+.hash:x:@.state/*/state_hash
+unwrap:x:-
+remove-nodes:x:@.state/*/state_hash
+lambda2json:x:@.state/*
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:state json
+   expected:x:@.v/*/state
+   actual:x:@lambda2json
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:state hash
+   expected:x:@.v/*/state_hash
+   actual:x:@.hash
+
+// Private keys exported by OpenSSL sign in Magic, and verify.
+.signature
+set-value:x:@.signature
+   crypto.ec.sign:interop
+      private-key:x:@.v/*/keys/*/bob/*/private
+crypto.ec.verify:interop
+   public-key:x:@.v/*/keys/*/bob/*/public
+   signature:x:@.signature
