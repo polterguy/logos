@@ -425,7 +425,7 @@ An economy moves to another server only when a majority of its elders approve it
 of strictly more than half of the elders, executed like any proposal: it is a
 ledger entry, with the votes as its signatures.
 
-1. An elder proposes `server.migrate` with the new server's API base URL, and the elders
+1. A wallet proposes `server.migrate` with the new server's API base URL, and the elders
    vote on it on the current server.
 2. When it executes, the economy's `epoch` increases by one, every other pending proposal
    becomes invalid, and the current server records the migration as `departed`. From then
