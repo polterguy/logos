@@ -6,6 +6,7 @@
  */
 .arguments
    checkpoint:string
+execution.throttle:logos.export
 
 sqlite.connect:logos
    add:x:+

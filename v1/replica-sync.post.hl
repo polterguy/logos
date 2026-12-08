@@ -6,7 +6,6 @@
 .arguments
 
 auth.ticket.verify:root
-semaphore:logos
-   sqlite.connect:logos
-      execute-file:/modules/logos/lib/replica-sync.hl
-      return-nodes:x:-/*
+sqlite.connect:logos
+   execute-file:/modules/logos/lib/replica-sync.hl
+   return-nodes:x:-/*

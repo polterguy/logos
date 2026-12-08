@@ -11,23 +11,26 @@
 auth.ticket.verify:root
 validators.mandatory:x:@.arguments/*/source
 validators.url:x:@.arguments/*/source
+
+// Fetched before taking the lock, with a timeout, so a slow source never holds up writes.
+strings.concat
+   get-value:x:@.arguments/*/source
+   .:/backup
+http.get:x:-
+   convert:true
+   timeout:120
+if
+   neq:x:@http.get
+      .:int:200
+   .lambda
+      strings.concat
+         .:"Source answered "
+         get-value:x:@http.get
+      throw:x:-
+         public:bool:true
+         status:int:502
 semaphore:logos
    execute-file:/modules/logos/lib/empty.hl
-   strings.concat
-      get-value:x:@.arguments/*/source
-      .:/backup
-   http.get:x:-
-      convert:true
-   if
-      neq:x:@http.get
-         .:int:200
-      .lambda
-         strings.concat
-            .:"Source answered "
-            get-value:x:@http.get
-         throw:x:-
-            public:bool:true
-            status:int:502
    .call
       database:logos_restore
       backup

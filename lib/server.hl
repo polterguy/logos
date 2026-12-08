@@ -1,10 +1,13 @@
 /*
  * Validates that [value] is the base URL of a LOGOS server's API, such as
- * "https://example.com/magic/modules/logos/v1": http or https, at most 200 characters, using only
- * characters a canonical payload allows, and without a trailing slash.
+ * "https://example.com/magic/modules/logos/v1": https, a host name with an alphabetic top-level
+ * domain, so never an IP address, localhost, or a .localhost, .local or .internal name, an
+ * optional port and path, at most 200 characters, using only characters a canonical payload
+ * allows, and without a trailing slash. Replicas follow migrations to this URL, so it must not
+ * point into the network a server runs in.
  */
 .arguments
    value:string
 validators.mandatory:x:@.arguments/*/value
 validators.regex:x:@.arguments/*/value
-   regex:"^https?://[A-Za-z0-9._:/-]{1,192}[A-Za-z0-9]$"
+   regex:"^(?=.{1,200}$)https://(?![^/:]*\\.(localhost|local|internal)(?:[:/]|$))[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*\\.[A-Za-z][A-Za-z0-9-]{1,62}(:[0-9]{1,5})?(/[A-Za-z0-9._/-]*[A-Za-z0-9])?$"

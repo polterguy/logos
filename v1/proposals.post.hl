@@ -14,6 +14,7 @@
    member:string
    server:string
    signature:string
+execution.throttle:logos.proposals
 
 semaphore:logos
    sqlite.connect:logos

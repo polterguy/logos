@@ -7,6 +7,7 @@
    member:string
    signature:string
    delegate:string
+execution.throttle:logos.write
 
 semaphore:logos
    sqlite.connect:logos

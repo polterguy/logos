@@ -4,6 +4,7 @@
  * server is not a replica. See SPEC.md 8.
  */
 .arguments
+execution.throttle:logos.read
 
 sqlite.connect:logos
    sqlite.read

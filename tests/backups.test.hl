@@ -3,7 +3,7 @@
  * a squash's checkpoint, every tampered backup is rejected, and a replica follows its source.
  *
  * Ledger built here: 0 genesis, 1 and 2 wallets, 3 transfer, 4 member.add, 5 mint approved by both
- * members, 6 transfer. The checkpoint covers sequence 6, so squashing it keeps entries 0 and 4.
+ * members, 6 transfer. The checkpoint covers sequence 6, so squashing it keeps entries 0, 4 and 5.
  * Restores go into the scratch databases "logos_test_restore" and "logos_test_replica".
  */
 .arguments
@@ -189,7 +189,7 @@ execute-file:/modules/logos/tests/helpers/restore-fails.hl
    backup
 
 
-// Checkpoint and squash, so the next backup holds entries 0 and 4 and the checkpoint.
+// Checkpoint and squash, so the next backup holds entries 0, 4 and 5 and the checkpoint.
 execute-file:/modules/logos/lib/checkpoint-propose.hl
 .cp
 add:x:@.cp
@@ -244,7 +244,7 @@ set-value:x:@.count
    get-count:x:@.squashed/*/entries/*
 execute-file:/modules/logos/tests/helpers/equal.hl
    name:entries in squashed backup
-   expected:2
+   expected:3
    actual:x:@.count
 .call
    database:logos_test_restore
@@ -266,6 +266,33 @@ execute-file:/modules/logos/tests/helpers/equal.hl
    expected:6
    actual:x:@.restored/*/compacted_to
 
+// The kept mint is recorded as executed, so it can never execute again.
+.mint:x:@.backup/*/entries/5/*/operation
+unwrap:x:-
+sqlite.connect:logos_test_restore
+   sqlite.scalar:"select status from proposals where id = @id"
+      @id:x:@.mint
+   execute-file:/modules/logos/tests/helpers/equal.hl
+      name:restored mint executed
+      expected:executed
+      actual:x:@sqlite.scalar
+.e
+try
+   .call
+      entry
+   add:x:@.call/*/entry
+      get-nodes:x:@.backup/*/entries/5/*
+   add:x:+
+      get-nodes:x:@.call/*
+   execute-file:/modules/logos/lib/replay-proposal.hl
+.catch
+   set-value:x:@.e
+      get-value:x:@.arguments/*/message
+execute-file:/modules/logos/tests/helpers/fails.hl
+   name:mint replayed again
+   message:x:@.e
+   contains:Proposal was already executed
+
 
 // Without the kept membership entry, the checkpoint's signers were never members.
 .bad
@@ -276,6 +303,18 @@ add:x:+/*/backup
    get-nodes:x:@.bad/*
 execute-file:/modules/logos/tests/helpers/restore-fails.hl
    name:fabricated membership
+   contains:does not match
+   backup
+
+// Without the kept mint, the checkpoint's supply is not genesis' plus the mints.
+.bad
+add:x:@.bad
+   get-nodes:x:@.squashed/*
+remove-nodes:x:@.bad/*/entries/2
+add:x:+/*/backup
+   get-nodes:x:@.bad/*
+execute-file:/modules/logos/tests/helpers/restore-fails.hl
+   name:omitted mint
    contains:Checkpoint does not match
    backup
 

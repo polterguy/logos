@@ -1,8 +1,9 @@
 /*
  * Records a current voting member's signature authorising the requested squash of a ratified
  * [checkpoint], see SPEC.md 6. Once strictly more than half of the current members signed, it
- * deletes, in the same transaction, the wallet.create, transfer and mint entries up to the
- * checkpoint's sequence. Genesis, membership and migration entries are kept forever. Balances, nonces,
+ * deletes, in the same transaction, the wallet.create and transfer entries up to the checkpoint's
+ * sequence. Genesis and every executed proposal (mint, membership and migration) are kept forever,
+ * so a restore knows which proposals were executed and none can execute twice. Balances, nonces,
  * the ledger head and the state hash do not change. With [delegate], the member's delegated
  * checkpoint key signed instead, see SPEC.md 5.1, and the delegation is kept as proof. Returns
  * the squash [status], its [signatures] and the signatures [required].
@@ -135,7 +136,7 @@ sqlite.transaction.create
          get-value:x:@.signatures
          get-value:x:@.required
       .lambda
-         sqlite.execute:"delete from ledger where sequence <= @sequence and type in ('wallet.create', 'transfer', 'mint')"
+         sqlite.execute:"delete from ledger where sequence <= @sequence and type in ('wallet.create', 'transfer')"
             @sequence:x:@.checkpoint/*/sequence
          sqlite.update
             table:checkpoints

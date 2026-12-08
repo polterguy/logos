@@ -5,6 +5,7 @@
  * restore it into an empty server with "restore". See SPEC.md 7.
  */
 .arguments
+execution.throttle:logos.export
 
 sqlite.connect:logos
    execute-file:/modules/logos/lib/backup.hl

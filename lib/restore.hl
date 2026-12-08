@@ -4,12 +4,13 @@
  * of that name is replaced. Nothing in the backup is trusted:
  *
  *   - genesis is verified and replayed,
- *   - in a squashed backup, the kept membership and migration entries up to the checkpoint are
- *     verified in order, each approved by a majority of the membership before it, starting from
- *     the founder, and the checkpoint must be signed by a majority of that membership or their
- *     delegates, its epoch must be the one the migrations give, its snapshot must hash to its
- *     state hash, and the snapshot's members must be that membership; the snapshot is then
- *     installed,
+ *   - in a squashed backup, the kept proposal entries (mint, membership and migration) up to the
+ *     checkpoint are verified in order, each approved by a majority of the membership before it,
+ *     starting from the founder, and the checkpoint must be signed by a majority of that
+ *     membership or their delegates, its epoch must be the one the migrations give, its supply
+ *     must be genesis' plus the kept mints, its snapshot must hash to its state hash, and the
+ *     snapshot's members must be that membership; the snapshot is then installed, with every kept
+ *     proposal recorded as executed, so none of them can execute again,
  *   - every later entry is replayed through lib/replay-entry.hl, which verifies all signatures and rules,
  *   - every wallet's latest delegation or revocation must be signed by that wallet,
  *   - the resulting state hash must equal the backup's.
@@ -64,9 +65,15 @@ sqlite.connect:x:@.arguments/*/database
    .founder
    set-value:x:@.founder
       sqlite.scalar:select key from members
+   .supply
+   set-value:x:@.supply
+      sqlite.scalar:select supply from economy
+   set-value:x:@.supply
+      convert:x:@.supply
+         type:decimal
 
    /*
-    * The membership and the epoch up to the checkpoint, from the kept membership and migration
+    * The membership, the epoch and the supply up to the checkpoint, from the kept proposal
     * entries. Each needs the yes votes of a majority of the membership before it, exactly as
     * when it was executed.
     */
@@ -78,6 +85,7 @@ sqlite.connect:x:@.arguments/*/database
    .version:long:1
    .epoch:long:1
    .migrations
+   .proposals
    .last:long:0
    for-each:x:@.backup/*/entries/*
       .sequence
@@ -98,6 +106,7 @@ sqlite.connect:x:@.arguments/*/database
             set-value:x:@.last
                get-value:x:@.sequence
             validators.enum:x:@.dp/#/*/type
+               .:mint
                .:member.add
                .:member.remove
                .:server.migrate
@@ -138,10 +147,11 @@ sqlite.connect:x:@.arguments/*/database
 
             // The proposal, approved by the membership before it.
             .names:economy,expires,member,membership_version,nonce,proposer,type
-            if
-               eq:x:@.dp/#/*/type
-                  .:server.migrate
-               .lambda
+            switch:x:@.dp/#/*/type
+               case:mint
+                  set-value:x:@.names
+                     .:amount,economy,expires,membership_version,nonce,proposer,reason,recipient,type
+               case:server.migrate
                   set-value:x:@.names
                      .:economy,expires,membership_version,nonce,proposer,server,type
             execute-file:/modules/logos/lib/payload.hl
@@ -176,8 +186,46 @@ sqlite.connect:x:@.arguments/*/database
                get-nodes:x:@.approval/*
             execute-file:/modules/logos/lib/approvals.hl
 
-            // A migration starts the next epoch, a membership change changes the membership.
+            // Recorded as executed when the snapshot is installed.
+            .proposal
+               .
+                  id
+                  type
+                  payload
+                  proposer
+                  membership_version
+                  expires
+            set-value:x:@.proposal/*/*/id
+               get-value:x:@.dp/#/*/operation
+            set-value:x:@.proposal/*/*/type
+               get-value:x:@.fields/*/type
+            set-value:x:@.proposal/*/*/payload
+               get-value:x:@.dp/#/*/payload
+            set-value:x:@.proposal/*/*/proposer
+               get-value:x:@.fields/*/proposer
+            set-value:x:@.proposal/*/*/membership_version
+               get-value:x:@.version
+            set-value:x:@.proposal/*/*/expires
+               get-value:x:@.fields/*/expires
+            add:x:@.proposals
+               get-nodes:x:@.proposal/*
+
+            /*
+             * A mint adds to the supply, a migration starts the next epoch, a membership change
+             * changes the membership.
+             */
             if
+               eq:x:@.fields/*/type
+                  .:mint
+               .lambda
+                  execute-file:/modules/logos/lib/amount.hl
+                     value:x:@.fields/*/amount
+                  set-value:x:@.supply
+                     math.add
+                        get-value:x:@.supply
+                        convert:x:@.fields/*/amount
+                           type:decimal
+            else-if
                eq:x:@.fields/*/type
                   .:server.migrate
                .lambda
@@ -291,10 +339,14 @@ sqlite.connect:x:@.arguments/*/database
                      type:long
                   get-value:x:@.epoch
                neq
+                  convert:x:@.payload/*/supply
+                     type:decimal
+                  get-value:x:@.supply
+               neq
                   crypto.hash.sha256:x:@.cp/*/snapshot
                   get-value:x:@.payload/*/state_hash
             .lambda
-               throw:Checkpoint does not match the economy, its sequence, its membership, its epoch or its snapshot
+               throw:Checkpoint does not match the economy, its sequence, its membership, its epoch, its supply or its snapshot
                   public:bool:true
                   status:int:400
 
@@ -413,6 +465,18 @@ sqlite.connect:x:@.arguments/*/database
                            payload:x:@.dp/#/*/payload
                            signatures:x:@.dp/#/*/signatures
                            hash:x:@.dp/#/*/hash
+            for-each:x:@.proposals/*
+               sqlite.create
+                  table:proposals
+                  values
+                     id:x:@.dp/#/*/id
+                     type:x:@.dp/#/*/type
+                     payload:x:@.dp/#/*/payload
+                     proposer:x:@.dp/#/*/proposer
+                     signature:
+                     membership_version:x:@.dp/#/*/membership_version
+                     expires:x:@.dp/#/*/expires
+                     status:executed
             for-each:x:@.migrations/*
                sqlite.create
                   table:migrations

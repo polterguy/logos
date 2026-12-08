@@ -1,0 +1,28 @@
+/*
+ * Runs during startup of Magic, and declares the rate limits of LOGOS' public endpoints, see
+ * SPEC.md 10.1. Each counts per authenticated user, otherwise per client IP, and a caller who
+ * exceeds one gets a 429. Every public endpoint enforces one of them with [execution.throttle]
+ * as its first step; tune them here:
+ *
+ *   - logos.export: GET backup and GET archive, 6 per minute,
+ *   - logos.read: every other public read, 120 per minute,
+ *   - logos.write: transfers, votes, checkpoint and squash signatures and delegations, 60 per minute,
+ *   - logos.wallets: new wallets, 30 per hour,
+ *   - logos.proposals: new proposals, 30 per hour.
+ */
+.arguments
+execution.throttle.create:logos.export
+   limit:6
+   window:60
+execution.throttle.create:logos.read
+   limit:120
+   window:60
+execution.throttle.create:logos.write
+   limit:60
+   window:60
+execution.throttle.create:logos.wallets
+   limit:30
+   window:3600
+execution.throttle.create:logos.proposals
+   limit:30
+   window:3600

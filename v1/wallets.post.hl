@@ -4,6 +4,7 @@
 .arguments
    key:string
    signature:string
+execution.throttle:logos.wallets
 
 semaphore:logos
    sqlite.connect:logos

@@ -8,6 +8,7 @@
    amount:string
    nonce:string
    signature:string
+execution.throttle:logos.write
 
 semaphore:logos
    sqlite.connect:logos

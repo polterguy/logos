@@ -5,6 +5,7 @@
 .arguments
    after:long
    limit:long
+execution.throttle:logos.read
 
 validators.default:x:@.arguments
    after:long:-1

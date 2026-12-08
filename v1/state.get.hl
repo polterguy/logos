@@ -2,6 +2,7 @@
  * Returns the current financial state and its state hash. See SPEC.md, "State".
  */
 .arguments
+execution.throttle:logos.read
 
 sqlite.connect:logos
    execute-file:/modules/logos/lib/state.hl

@@ -1,0 +1,19 @@
+/*
+ * Puts the live "logos" database in write-ahead logging mode, see SPEC.md 10.2, so a long read such
+ * as a backup never blocks a write, nor a write a read. The mode is stored in the database file,
+ * so it is set at startup and again on every database moved into place by a restore. Throws if
+ * SQLite does not accept it, for example on a file system without shared memory.
+ *
+ * Opens its own connection to "logos".
+ */
+.arguments
+sqlite.connect:logos
+   sqlite.scalar:PRAGMA journal_mode=WAL
+   if
+      neq:x:@sqlite.scalar
+         .:wal
+      .lambda
+         strings.concat
+            .:"SQLite refused write-ahead logging for LOGOS, its journal mode is "
+            get-value:x:@sqlite.scalar
+         throw:x:-

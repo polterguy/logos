@@ -5,6 +5,7 @@
  */
 .arguments
    member:string
+execution.throttle:logos.read
 
 validators.mandatory:x:@.arguments/*/member
 sqlite.connect:logos

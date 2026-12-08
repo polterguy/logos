@@ -52,9 +52,13 @@ from [SPEC.md](SPEC.md).
 - Write endpoints execute `lib/writable.hl` first, so a replica rejects them. A new
   write endpoint does the same.
 - A new proposal type must be added to `lib/proposal-create.hl`, `lib/execute-proposal.hl`
-  and `lib/replay-proposal.hl`. If it must survive squashing, also exclude it from the
-  delete in `lib/squash-sign.hl` and verify it in the kept-entry loop of `lib/restore.hl`,
-  as `server.migrate` does.
+  and `lib/replay-proposal.hl`, and to the kept-entry loop of `lib/restore.hl`: squashing
+  keeps every executed proposal, so a restore knows which ones executed and none can run
+  twice.
+- Public endpoints start with `[execution.throttle]` and the limit that fits: `logos.export`,
+  `logos.read`, `logos.write`, `logos.wallets` or `logos.proposals`. A new public endpoint
+  does the same; every limit is declared in `magic.startup/throttles.hl`. Administrator
+  endpoints are not limited.
 - A new operation type must also be replayable: add it to `lib/replay-entry.hl`, which
   replays through the same `lib/` file a client request runs through, and to the tests
   in `tests/backups.test.hl`. A backup containing a type the replay does not know fails.

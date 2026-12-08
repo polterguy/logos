@@ -150,3 +150,31 @@ overruled; SPEC.md is then updated with it.
 
 41. **Replicas follow migrations.** A migration is majority-approved and verified on replay,
     so a replica can switch to the new server without its administrator.
+
+42. **Squashing keeps every executed proposal.** The proposals table is what stops a signed,
+    voted proposal from executing twice, and a squashed restore rebuilds it from the kept
+    entries. Mints are rare, so keeping them costs little, and the checkpoint's supply must
+    equal genesis' plus the kept mints, so a backup cannot leave one out.
+
+43. **Revoked delegate signatures still verify in old checkpoints.** A delegation is not a
+    ledger entry, so nothing orders it against a checkpoint; rejecting superseded delegations
+    would break every restore after a member rotates their key. The limit is stated in
+    SPEC.md 10 instead.
+
+44. **Migration URLs are public https host names.** Replicas follow a migration without
+    their administrator, so a majority could otherwise aim every replica at an internal
+    address. The rule is a regular expression, because a canonical payload is checked
+    without resolving names.
+
+45. **Network calls happen outside the write lock.** Every write waits for `semaphore:logos`,
+    so replicas fetch from their source first, with a timeout, and lock only to replay.
+
+46. **Public endpoints are rate limited, not authenticated.** The ledger, backups and archives
+    are public by design, and wallets are open to anybody, so Magic's throttles limit each
+    caller instead of hiding the data behind a login.
+
+47. **The database runs in write-ahead logging mode.** Writes are already serialised by
+    `semaphore:logos`, but in SQLite's default mode a long public read, such as a backup,
+    holds a lock that makes a concurrent write wait and then fail. Write-ahead logging lets
+    readers and the writer run side by side, and SQLite's default full synchronisation
+    keeps every committed entry on a power loss.

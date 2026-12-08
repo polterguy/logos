@@ -6,6 +6,7 @@
    status:string
    offset:long
    limit:long
+execution.throttle:logos.read
 
 validators.enum:x:@.arguments/*/status
    .:pending

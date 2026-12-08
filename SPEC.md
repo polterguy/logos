@@ -143,8 +143,11 @@ proposed it, but the proposal's authority comes only from votes.
 - `member.remove`: the member must be a member, and the final member cannot be removed.
 - `mint`: the recipient must be registered, and the new supply must not exceed
   `9223372036854775807`.
-- `server.migrate`: `server` is the new server's API base URL, `http` or `https`, at
-  most 200 characters, without a trailing slash. See section 8.1.
+- `server.migrate`: `server` is the new server's API base URL: `https`, a host name whose
+  top-level domain starts with a letter, so never an IP address, and never `localhost` or a
+  `.localhost`, `.local` or `.internal` name, an optional port and path, at most 200
+  characters, without a trailing slash. Replicas follow migrations to it (section 8), so it
+  must not point into a server's own network. See section 8.1.
 
 ### 2.5 vote
 
@@ -294,12 +297,13 @@ changes no balance, nonce, membership, ledger head or state hash.
    ```
 
 3. Once strictly more than half of the **current** members signed, the server deletes,
-   in one transaction, every `wallet.create`, `transfer` and `mint` entry with a
-   sequence up to the checkpoint's.
+   in one transaction, every `wallet.create` and `transfer` entry with a sequence up to
+   the checkpoint's.
 
-Genesis, membership and `server.migrate` entries are never deleted, so the membership
-that authorises future checkpoints, and the epoch, can always be authenticated from
-genesis. The ledger keeps every
+Genesis and every executed proposal (`mint`, membership and `server.migrate` entries) are
+never deleted, so the membership that authorises future checkpoints, the epoch and the
+supply can always be authenticated from genesis, and a restore knows every proposal that
+executed, so none can execute twice. The ledger keeps every
 remaining entry's `previous` and `hash`; entries after the checkpoint link to the
 unchanged history. Replay protection lives in the state (nonces) and in the proposals
 table, neither of which squashing touches.
@@ -361,20 +365,22 @@ A backup holds no private key, because the server never has one, and nothing in 
 trusted. A restore rebuilds the economy in an empty database and verifies everything:
 
 1. Genesis is verified and replayed.
-2. If `compacted_to` is not -1, the kept membership and migration entries up to it are
-   verified in order. Starting from the founder, each MUST carry yes votes, over its vote payload
+2. If `compacted_to` is not -1, the kept proposal entries (`mint`, membership and
+   migration) up to it are verified in order. Starting from the founder, each MUST carry yes votes, over its vote payload
    (section 2.5), from strictly more than half of the membership before it, and MUST
    reference that membership's version. The checkpoint MUST be at `compacted_to`, MUST be
    signed by strictly more than half of the membership this produces, each by the member
    or by a delegate with the member's signed delegation, its epoch MUST be 1 plus the
-   number of kept migrations, its snapshot MUST
-   hash to its `state_hash`, and the snapshot's members MUST be exactly that membership.
-   The snapshot's wallets, members and ledger head are then installed.
+   number of kept migrations, its supply MUST be genesis' supply plus the kept mints, its
+   snapshot MUST hash to its `state_hash`, and the snapshot's members MUST be exactly that
+   membership. The snapshot's wallets, members and ledger head are then installed, and every
+   kept proposal is recorded as executed.
 3. Every later entry is replayed: its `sequence` and `previous` MUST extend the head, its
    `operation` MUST be the SHA-256 of its canonical `payload`, its `hash` MUST be the entry
    hash of section 3, and the operation MUST pass every check of section 2, signatures
    included. A mint or membership entry's signatures MUST be yes votes of strictly more
-   than half of the members at that point. A proposal's expiry is not checked again.
+   than half of the members at that point, and its proposal MUST NOT have executed
+   before. A proposal's expiry is not checked again.
 4. If the economy migrated, its latest migration becomes `arrived`: the restored server
    is the economy's home (section 8.1).
 5. Every delegation and revocation in `delegates` MUST be signed by its wallet, which
@@ -401,7 +407,9 @@ can answer every read, and it is a ready restore if the source is lost.
   as section 7 describes, and records the source. The server MUST NOT have an economy.
 - `POST replica-sync` fetches `GET ledger?after=<head>` from the source, at most 1000
   entries, and replays each one as step 3 of section 7 does. The first entry that fails
-  stops the sync; the entries before it stay applied. The administrator schedules it,
+  stops the sync; the entries before it stay applied. Both fetch from the source with a
+  timeout and before taking the server's write lock, so a slow source never holds up
+  writes. The administrator schedules it,
   for example as a Magic task.
 - `GET replica` returns the `source`, the `status` of the latest sync, `ok` or `error`,
   the `error`, and when it `synced`.
@@ -445,7 +453,8 @@ All endpoints are under `/magic/modules/logos/v1/`. Arguments of POST endpoints 
 JSON object of strings. Errors return a JSON body with `message` and an HTTP status:
 400 for invalid input or signatures, 403 for non-members voting, 404 for unknown
 wallets or proposals, 409 for conflicts (wrong nonce, duplicates, outdated proposals,
-writes to a replica or to a server the economy moved away from).
+writes to a replica or to a server the economy moved away from), and 429 when a caller
+exceeds a rate limit (section 10.1).
 
 | Method and path | Purpose |
 |---|---|
@@ -489,6 +498,34 @@ that the history a server shows is one the members signed. A server operator can
 an economy hostage: a majority can move it (section 8.1), and if the server disappears,
 any replica or backup can be restored on a new server, after which members approve its
 move there.
+
+A checkpoint signature by a delegate (section 5.1) stays valid after the delegation is
+revoked or replaced, because the checkpoints it signed while it was current must keep
+verifying. Revoking a delegate stops it signing anything new on a server, but whoever holds
+the delegate keys of more than half of the members, revoked ones included, can sign a
+checkpoint that a backup or archive restore accepts, with any balances in its snapshot.
+Members MUST keep delegate keys as safe as main keys, and SHOULD restore only backups and
+archives from a server or replica they trust, and compare the state hash with one they
+accepted.
+
+### 10.1 Rate limits
+
+Every public endpoint is rate limited per authenticated user, otherwise per client IP, and
+answers 429 once a caller exceeds its limit: `GET backup` and `GET archive` 6 per minute,
+other reads 120 per minute, other signed writes 60 per minute, new wallets and new proposals
+30 per hour each. The limits are declared in `magic.startup/throttles.hl`. Behind a proxy, the client IP comes
+from the proxy, so the server's administrator configures which forwarded header Magic
+trusts. Administrator endpoints are not limited.
+
+### 10.2 Storage
+
+The server keeps the economy in the SQLite database `logos` in write-ahead logging mode, so
+a long read, such as a backup, never blocks a write, and a write never blocks a read. It
+sets the mode at startup and on every database a restore moves into place, and deletes the
+old database's `-wal` and `-shm` files with it. While the server runs, a copy of the
+database file alone can miss the latest writes: copy `logos.db` with its `-wal` and `-shm`
+files, or use `GET backup`. The database belongs on a local file system, since write-ahead
+logging needs shared memory.
 
 ## 11. Planned
 

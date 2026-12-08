@@ -5,6 +5,7 @@
  * only sends writes to the server the latest migration names. See SPEC.md 8.1.
  */
 .arguments
+execution.throttle:logos.read
 
 sqlite.connect:logos
    sqlite.read

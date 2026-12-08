@@ -154,6 +154,21 @@ add:x:+
    get-nodes:x:@.approval/*
 execute-file:/modules/logos/lib/approvals.hl
 
+// A proposal executes once, also when its entry is offered again later in the ledger.
+sqlite.read
+   table:proposals
+   columns
+      id
+   where
+      and
+         id.eq:x:@.entry/*/operation
+if
+   exists:x:@sqlite.read/*
+   .lambda
+      throw:Proposal was already executed
+         public:bool:true
+         status:int:400
+
 json2lambda:x:@.entry/*/signatures
 sqlite.transaction.create
    sqlite.create

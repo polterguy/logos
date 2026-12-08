@@ -2,6 +2,7 @@
  * Returns the economy's identity, currency, genesis payload and ledger head.
  */
 .arguments
+execution.throttle:logos.read
 
 sqlite.connect:logos
    execute-file:/modules/logos/lib/economy.hl

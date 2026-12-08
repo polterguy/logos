@@ -2,6 +2,7 @@
  * Returns the voting members, sorted by key, with the ledger sequence each joined at.
  */
 .arguments
+execution.throttle:logos.read
 
 sqlite.connect:logos
    sqlite.read

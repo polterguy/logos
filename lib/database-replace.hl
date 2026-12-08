@@ -2,6 +2,10 @@
  * Replaces the live "logos" database with the database [from], which must start with "logos_",
  * by moving its file into place. Run it inside [semaphore:logos] with no connection open to
  * either database, and only after checking that the live database holds nothing to keep.
+ *
+ * The live database runs in write-ahead logging mode, so its "-wal" and "-shm" files are deleted
+ * with it: SQLite would otherwise apply a leftover log to the new file and corrupt it. The new
+ * file is then put in that mode too, see lib/wal.hl.
  */
 .arguments
    from:string
@@ -15,9 +19,15 @@ set-value:x:@.file
       get-value:x:@.arguments/*/from
       .:.db
 sqlite.connections.flush
-if
-   io.file.exists:/data/logos.db
-   .lambda
-      io.file.delete:/data/logos.db
+.live
+   .:/data/logos.db
+   .:/data/logos.db-wal
+   .:/data/logos.db-shm
+for-each:x:@.live/*
+   if
+      io.file.exists:x:@.dp/#
+      .lambda
+         io.file.delete:x:@.dp/#
 io.file.move:x:@.file
    .:/data/logos.db
+execute-file:/modules/logos/lib/wal.hl
