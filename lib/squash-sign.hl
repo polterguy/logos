@@ -1,10 +1,10 @@
 /*
- * Records a current voting member's signature authorising the requested squash of a ratified
- * [checkpoint], see SPEC.md 6. Once strictly more than half of the current members signed, it
+ * Records a current elder's signature authorising the requested squash of a ratified
+ * [checkpoint], see SPEC.md 6. Once strictly more than half of the current elders signed, it
  * deletes, in the same transaction, the wallet.create and transfer entries up to the checkpoint's
- * sequence. Genesis and every executed proposal (mint, membership and migration) are kept forever,
+ * sequence. Genesis and every executed proposal (mint, eldership and migration) are kept forever,
  * so a restore knows which proposals were executed and none can execute twice. Balances, nonces,
- * the ledger head and the state hash do not change. With [delegate], the member's delegated
+ * the ledger head and the state hash do not change. With [delegate], the elder's delegated
  * checkpoint key signed instead, see SPEC.md 5.1, and the delegation is kept as proof. Returns
  * the squash [status], its [signatures] and the signatures [required].
  *
@@ -12,7 +12,7 @@
  */
 .arguments
    checkpoint:string
-   member:string
+   elder:string
    signature:string
    delegate:string
 validators.mandatory:x:@.arguments/*/checkpoint
@@ -20,7 +20,7 @@ validators.regex:x:@.arguments/*/checkpoint
    regex:"^[0-9a-f]{64}$"
 validators.mandatory:x:@.arguments/*/signature
 execute-file:/modules/logos/lib/key.hl
-   value:x:@.arguments/*/member
+   value:x:@.arguments/*/elder
 execute-file:/modules/logos/lib/economy.hl
 .economy:x:@execute-file/*/id
 unwrap:x:-
@@ -61,41 +61,41 @@ set-value:x:@.payload
          type:ledger.squash
 execute-file:/modules/logos/lib/signer.hl
    payload:x:@.payload
-   member:x:@.arguments/*/member
+   elder:x:@.arguments/*/elder
    signature:x:@.arguments/*/signature
    delegate:x:@.arguments/*/delegate
 .delegation
 add:x:@.delegation
    get-nodes:x:@execute-file/*
 
-// Deleting shared history is authorised by the current membership.
+// Deleting shared history is authorised by the current eldership.
 sqlite.read
-   table:members
+   table:elders
    columns
       key
    where
       and
-         key.eq:x:@.arguments/*/member
+         key.eq:x:@.arguments/*/elder
 if
    not
       exists:x:@sqlite.read/*
    .lambda
-      throw:Only voting members can authorise a squash
+      throw:Only elders can authorise a squash
          public:bool:true
          status:int:403
 sqlite.read
    table:checkpoint_signatures
    columns
-      member
+      elder
    where
       and
          checkpoint.eq:x:@.checkpoint/*/id
          kind.eq:squash
-         member.eq:x:@.arguments/*/member
+         elder.eq:x:@.arguments/*/elder
 if
    exists:x:@sqlite.read/*
    .lambda
-      throw:Member has already signed this squash
+      throw:Elder has already signed this squash
          public:bool:true
          status:int:409
 
@@ -105,7 +105,7 @@ sqlite.transaction.create
       values
          checkpoint:x:@.checkpoint/*/id
          kind:squash
-         member:x:@.arguments/*/member
+         elder:x:@.arguments/*/elder
          signature:x:@.arguments/*/signature
    if
       exists:x:@.delegation/*
@@ -115,7 +115,7 @@ sqlite.transaction.create
             values
                checkpoint:x:@.checkpoint/*/id
                kind:squash
-               member:x:@.arguments/*/member
+               elder:x:@.arguments/*/elder
                delegate:x:@.delegation/*/delegate
                nonce:x:@.delegation/*/nonce
                signature:x:@.delegation/*/signature
@@ -123,7 +123,7 @@ sqlite.transaction.create
    set-value:x:@.required
       math.add
          math.divide
-            sqlite.scalar:select count(*) from members
+            sqlite.scalar:select count(*) from elders
             .:long:2
          .:long:1
    .signatures

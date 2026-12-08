@@ -1,5 +1,5 @@
 /*
- * Returns one wallet's balance and nonce, and whether it is a voting member.
+ * Returns one wallet's balance and nonce, and whether it is an elder.
  */
 .arguments
    key:string
@@ -24,20 +24,20 @@ sqlite.connect:logos
             public:bool:true
             status:int:404
    sqlite.read
-      table:members
+      table:elders
       columns
          key
       where
          and
             key.eq:x:@.arguments/*/key
-   .member:bool:false
+   .elder:bool:false
    if
       exists:x:@sqlite.read/*
       .lambda
-         set-value:x:@.member
+         set-value:x:@.elder
             .:bool:true
    yield
       key:x:@sqlite.read/@sqlite.read/*/*/key
       balance:x:@sqlite.read/@sqlite.read/*/*/balance
       nonce:x:@sqlite.read/@sqlite.read/*/*/nonce
-      member:x:@.member
+      elder:x:@.elder

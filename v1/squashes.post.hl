@@ -1,6 +1,6 @@
 /*
  * Requests squashing the history covered by a ratified checkpoint. Administrator only; the
- * squash happens once a majority of the current members sign it. See SPEC.md 6.
+ * squash happens once a majority of the current elders sign it. See SPEC.md 6.
  */
 .arguments
    checkpoint:string

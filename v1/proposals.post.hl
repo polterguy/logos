@@ -1,5 +1,5 @@
 /*
- * Creates a mint, member.add, member.remove or server.migrate proposal, signed by its proposer.
+ * Creates a mint, elder.add, elder.remove or server.migrate proposal, signed by its proposer.
  * See SPEC.md, "Proposals".
  */
 .arguments
@@ -7,11 +7,11 @@
    proposer:string
    nonce:string
    expires:string
-   membership_version:string
+   elders_version:string
    recipient:string
    amount:string
    reason:string
-   member:string
+   elder:string
    server:string
    signature:string
 execution.throttle:logos.proposals

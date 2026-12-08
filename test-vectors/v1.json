@@ -64,8 +64,8 @@
       "hash": "b17e73e3ff474bb6fa1cc8e3fe081e4c8e46a8b00e5918d3b62ede40c08a49e4"
     }
   ],
-  "state": "{\"economy\":\"92ac93c9e55829877767930701376eb8e310cdef356a03a17739b20e2c8fe1d4\",\"epoch\":\"1\",\"ledger_hash\":\"b17e73e3ff474bb6fa1cc8e3fe081e4c8e46a8b00e5918d3b62ede40c08a49e4\",\"members\":[\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEhG0oumnzI7cvMdnquUtw7r5wlwkcrqhu997wXXXYZjK6/IfspgylyaUbScx1W4Gpe2spJ656Z1bp3MQLJE0twA==\"],\"membership_version\":\"1\",\"sequence\":\"2\",\"supply\":\"1000\",\"version\":\"1\",\"wallets\":[{\"balance\":\"100\",\"key\":\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEKMRXgdKoxptK3dCQ+88Vb4ve0vzU5d8B6D15sOWnAIR+/M4ytUnXsGrZhkxAnPAdnuX5bI2gJcENN+pu/GEyuQ==\",\"nonce\":\"0\"},{\"balance\":\"900\",\"key\":\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEhG0oumnzI7cvMdnquUtw7r5wlwkcrqhu997wXXXYZjK6/IfspgylyaUbScx1W4Gpe2spJ656Z1bp3MQLJE0twA==\",\"nonce\":\"1\"}]}",
-  "state_hash": "90b6ba0e9dba4a9f9099bc8f6513092a0148aeb5a5680200051faf88d810b0e2",
+  "state": "{\"economy\":\"92ac93c9e55829877767930701376eb8e310cdef356a03a17739b20e2c8fe1d4\",\"elders\":[\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEhG0oumnzI7cvMdnquUtw7r5wlwkcrqhu997wXXXYZjK6/IfspgylyaUbScx1W4Gpe2spJ656Z1bp3MQLJE0twA==\"],\"elders_version\":\"1\",\"epoch\":\"1\",\"ledger_hash\":\"b17e73e3ff474bb6fa1cc8e3fe081e4c8e46a8b00e5918d3b62ede40c08a49e4\",\"sequence\":\"2\",\"supply\":\"1000\",\"version\":\"1\",\"wallets\":[{\"balance\":\"100\",\"key\":\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEKMRXgdKoxptK3dCQ+88Vb4ve0vzU5d8B6D15sOWnAIR+/M4ytUnXsGrZhkxAnPAdnuX5bI2gJcENN+pu/GEyuQ==\",\"nonce\":\"0\"},{\"balance\":\"900\",\"key\":\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEhG0oumnzI7cvMdnquUtw7r5wlwkcrqhu997wXXXYZjK6/IfspgylyaUbScx1W4Gpe2spJ656Z1bp3MQLJE0twA==\",\"nonce\":\"1\"}]}",
+  "state_hash": "260632ec45624a56fe57ca5f673e11c7e1ea0e17eb3e55b3be790e3a84b8f95d",
   "invalid": [
     {
       "why": "amount changed after signing",

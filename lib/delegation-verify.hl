@@ -1,11 +1,11 @@
 /*
- * Verifies [signature], [member]'s signature over its delegation of [delegate] as its checkpoint
+ * Verifies [signature], [wallet]'s signature over its delegation of [delegate] as its checkpoint
  * key with [nonce], or over its revocation when [delegate] is null, see SPEC.md 5.1. Throws a public
  * 400 if it does not verify.
  */
 .arguments
    economy:string
-   member:string
+   wallet:string
    delegate:string
    nonce:string
    signature:string
@@ -14,7 +14,7 @@ validators.mandatory:x:@.arguments/*/nonce
 validators.regex:x:@.arguments/*/nonce
    regex:"^[1-9][0-9]{0,18}$"
 execute-file:/modules/logos/lib/key.hl
-   value:x:@.arguments/*/member
+   value:x:@.arguments/*/wallet
 .payload
 if
    and
@@ -31,18 +31,18 @@ if
             fields
                delegate:x:@.arguments/*/delegate
                economy:x:@.arguments/*/economy
-               member:x:@.arguments/*/member
                nonce:x:@.arguments/*/nonce
                type:checkpoint.delegate
+               wallet:x:@.arguments/*/wallet
 else
    set-value:x:@.payload
       execute-file:/modules/logos/lib/canonical.hl
          fields
             economy:x:@.arguments/*/economy
-            member:x:@.arguments/*/member
             nonce:x:@.arguments/*/nonce
             type:checkpoint.revoke
+            wallet:x:@.arguments/*/wallet
 execute-file:/modules/logos/lib/verify.hl
    payload:x:@.payload
-   key:x:@.arguments/*/member
+   key:x:@.arguments/*/wallet
    signature:x:@.arguments/*/signature

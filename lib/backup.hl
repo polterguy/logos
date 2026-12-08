@@ -56,11 +56,11 @@ if
 sqlite.read
    table:delegates
    columns
-      member
+      wallet
       delegate
       nonce
       signature
-   order:member
+   order:wallet
    limit:-1
 add:x:@.result
    .

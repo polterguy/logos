@@ -1,7 +1,7 @@
 /*
  * Creates the economy from the founder's signed genesis payload, see SPEC.md 2.1, and fails if this
  * database already holds one. Rebuilds the canonical payload from the validated fields, verifies the
- * founder's signature over it, and creates the economy, the founder's wallet and membership, and ledger
+ * founder's signature over it, and creates the economy, the founder's wallet and eldership, and ledger
  * entry 0 in one transaction.
  *
  * Runs on the caller's open [sqlite.connect], and inside the caller's transaction or lock where
@@ -116,7 +116,7 @@ sqlite.transaction.create
          sequence:long:0
          ledger_hash:x:@.hash
          supply:x:@.supply
-         membership_version:long:1
+         elders_version:long:1
    sqlite.create
       table:wallets
       values
@@ -124,7 +124,7 @@ sqlite.transaction.create
          balance:x:@.supply
          nonce:long:0
    sqlite.create
-      table:members
+      table:elders
       values
          key:x:@.arguments/*/founder
          since:long:0

@@ -1,5 +1,5 @@
 /*
- * Test client helper: proposes a checkpoint at the head and has the members with the private
+ * Test client helper: proposes a checkpoint at the head and has the elders with the private
  * keys in [signers] sign it, each child a node with [public] and [private]. Returns the
  * checkpoint's [id], [payload] and [status].
  */
@@ -18,7 +18,7 @@ for-each:x:@.arguments/*/signers/*
          key:x:@.dp/#/*/private
    execute-file:/modules/logos/lib/checkpoint-sign.hl
       checkpoint:x:@.cp/*/id
-      member:x:@.dp/#/*/public
+      elder:x:@.dp/#/*/public
       signature:x:@.signature
    set-value:x:@.status
       get-value:x:@execute-file/*/status

@@ -18,7 +18,7 @@ create table economy (
   sequence integer not null,
   ledger_hash text not null,
   supply integer not null check (supply > 0),
-  membership_version integer not null,
+  elders_version integer not null,
   created timestamp not null default current_timestamp
 );
 
@@ -29,7 +29,7 @@ create table wallets (
   created timestamp not null default current_timestamp
 );
 
-create table members (
+create table elders (
   key text not null primary key references wallets(key),
   since integer not null,
   created timestamp not null default current_timestamp
@@ -53,7 +53,7 @@ create table proposals (
   payload text not null,
   proposer text not null references wallets(key),
   signature text not null,
-  membership_version integer not null,
+  elders_version integer not null,
   expires integer not null,
   status text not null default 'pending',
   created timestamp not null default current_timestamp
@@ -63,9 +63,9 @@ create index proposals_status_idx on proposals (status);
 
 create table votes (
   proposal text not null references proposals(id),
-  member text not null,
+  elder text not null,
   vote text not null check (vote in ('yes', 'no')),
   signature text not null,
   created timestamp not null default current_timestamp,
-  primary key (proposal, member)
+  primary key (proposal, elder)
 );

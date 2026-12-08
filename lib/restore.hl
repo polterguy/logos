@@ -4,12 +4,12 @@
  * of that name is replaced. Nothing in the backup is trusted:
  *
  *   - genesis is verified and replayed,
- *   - in a squashed backup, the kept proposal entries (mint, membership and migration) up to the
- *     checkpoint are verified in order, each approved by a majority of the membership before it,
+ *   - in a squashed backup, the kept proposal entries (mint, eldership and migration) up to the
+ *     checkpoint are verified in order, each approved by a majority of the elders before it,
  *     starting from the founder, and the checkpoint must be signed by a majority of that
- *     membership or their delegates, its epoch must be the one the migrations give, its supply
+ *     eldership or their delegates, its epoch must be the one the migrations give, its supply
  *     must be genesis' plus the kept mints, its snapshot must hash to its state hash, and the
- *     snapshot's members must be that membership; the snapshot is then installed, with every kept
+ *     snapshot's elders must be that eldership; the snapshot is then installed, with every kept
  *     proposal recorded as executed, so none of them can execute again,
  *   - every later entry is replayed through lib/replay-entry.hl, which verifies all signatures and rules,
  *   - every wallet's latest delegation or revocation must be signed by that wallet,
@@ -64,7 +64,7 @@ sqlite.connect:x:@.arguments/*/database
    unwrap:x:-
    .founder
    set-value:x:@.founder
-      sqlite.scalar:select key from members
+      sqlite.scalar:select key from elders
    .supply
    set-value:x:@.supply
       sqlite.scalar:select supply from economy
@@ -73,14 +73,14 @@ sqlite.connect:x:@.arguments/*/database
          type:decimal
 
    /*
-    * The membership, the epoch and the supply up to the checkpoint, from the kept proposal
-    * entries. Each needs the yes votes of a majority of the membership before it, exactly as
+    * The elders, the epoch and the supply up to the checkpoint, from the kept proposal
+    * entries. Each needs the yes votes of a majority of the elders before it, exactly as
     * when it was executed.
     */
-   .members
+   .elders
       .
          since:long:0
-   set-value:x:@.members/0
+   set-value:x:@.elders/0
       get-value:x:@.founder
    .version:long:1
    .epoch:long:1
@@ -107,8 +107,8 @@ sqlite.connect:x:@.arguments/*/database
                get-value:x:@.sequence
             validators.enum:x:@.dp/#/*/type
                .:mint
-               .:member.add
-               .:member.remove
+               .:elder.add
+               .:elder.remove
                .:server.migrate
             validators.enum:x:@.dp/#/*/algorithm
                .:ES256
@@ -145,15 +145,15 @@ sqlite.connect:x:@.arguments/*/database
                      public:bool:true
                      status:int:400
 
-            // The proposal, approved by the membership before it.
-            .names:economy,expires,member,membership_version,nonce,proposer,type
+            // The proposal, approved by the elders before it.
+            .names:economy,elder,elders_version,expires,nonce,proposer,type
             switch:x:@.dp/#/*/type
                case:mint
                   set-value:x:@.names
-                     .:amount,economy,expires,membership_version,nonce,proposer,reason,recipient,type
+                     .:amount,economy,elders_version,expires,nonce,proposer,reason,recipient,type
                case:server.migrate
                   set-value:x:@.names
-                     .:economy,expires,membership_version,nonce,proposer,server,type
+                     .:economy,elders_version,expires,nonce,proposer,server,type
             execute-file:/modules/logos/lib/payload.hl
                payload:x:@.dp/#/*/payload
                names:x:@.names
@@ -167,21 +167,21 @@ sqlite.connect:x:@.arguments/*/database
                   neq:x:@.fields/*/economy
                      get-value:x:@.economy
                   neq
-                     convert:x:@.fields/*/membership_version
+                     convert:x:@.fields/*/elders_version
                         type:long
                      get-value:x:@.version
                .lambda
-                  throw:Kept entry does not match the economy and its membership
+                  throw:Kept entry does not match the economy and its eldership
                      public:bool:true
                      status:int:400
             .approval
                economy:x:@.economy
+               elders
                proposal:x:@.dp/#/*/operation
                signatures:x:@.dp/#/*/signatures
-               members
             unwrap:x:@.approval/*
-            add:x:@.approval/*/members
-               get-nodes:x:@.members/*
+            add:x:@.approval/*/elders
+               get-nodes:x:@.elders/*
             add:x:+
                get-nodes:x:@.approval/*
             execute-file:/modules/logos/lib/approvals.hl
@@ -193,7 +193,7 @@ sqlite.connect:x:@.arguments/*/database
                   type
                   payload
                   proposer
-                  membership_version
+                  elders_version
                   expires
             set-value:x:@.proposal/*/*/id
                get-value:x:@.dp/#/*/operation
@@ -203,7 +203,7 @@ sqlite.connect:x:@.arguments/*/database
                get-value:x:@.dp/#/*/payload
             set-value:x:@.proposal/*/*/proposer
                get-value:x:@.fields/*/proposer
-            set-value:x:@.proposal/*/*/membership_version
+            set-value:x:@.proposal/*/*/elders_version
                get-value:x:@.version
             set-value:x:@.proposal/*/*/expires
                get-value:x:@.fields/*/expires
@@ -211,8 +211,8 @@ sqlite.connect:x:@.arguments/*/database
                get-nodes:x:@.proposal/*
 
             /*
-             * A mint adds to the supply, a migration starts the next epoch, a membership change
-             * changes the membership.
+             * A mint adds to the supply, a migration starts the next epoch, an eldership change
+             * changes the elders.
              */
             if
                eq:x:@.fields/*/type
@@ -250,35 +250,35 @@ sqlite.connect:x:@.arguments/*/database
                      get-nodes:x:@.migration/*
             else
                execute-file:/modules/logos/lib/key.hl
-                  value:x:@.fields/*/member
+                  value:x:@.fields/*/elder
                .found:bool:false
-               for-each:x:@.members/*
+               for-each:x:@.elders/*
                   if
                      eq:x:@.dp/#
-                        get-value:x:@.fields/*/member
+                        get-value:x:@.fields/*/elder
                      .lambda
                         set-value:x:@.found
                            .:bool:true
                         remove-nodes:x:@.dp/#
                if
                   eq:x:@.fields/*/type
-                     .:member.add
+                     .:elder.add
                   .lambda
                      if
                         eq:x:@.found
                            .:bool:true
                         .lambda
-                           throw:Kept entry admits an existing member
+                           throw:Kept entry admits an existing elder
                               public:bool:true
                               status:int:400
                      .new
                         .
                            since
                      set-value:x:@.new/0
-                        get-value:x:@.fields/*/member
+                        get-value:x:@.fields/*/elder
                      set-value:x:@.new/0/*/since
                         get-value:x:@.sequence
-                     add:x:@.members
+                     add:x:@.elders
                         get-nodes:x:@.new/*
                else
                   if
@@ -286,9 +286,9 @@ sqlite.connect:x:@.arguments/*/database
                         eq:x:@.found
                            .:bool:false
                         not
-                           exists:x:@.members/*
+                           exists:x:@.elders/*
                      .lambda
-                        throw:Kept entry removes a wallet that is not a member, or the final member
+                        throw:Kept entry removes a wallet that is not an elder, or the final elder
                            public:bool:true
                            status:int:400
                set-value:x:@.version
@@ -316,7 +316,7 @@ sqlite.connect:x:@.arguments/*/database
                   status:int:400
          execute-file:/modules/logos/lib/payload.hl
             payload:x:@.cp/*/payload
-            names:economy,epoch,ledger_hash,membership_version,previous,sequence,state_hash,supply,type
+            names:economy,elders_version,epoch,ledger_hash,previous,sequence,state_hash,supply,type
          .payload
          add:x:@.payload
             get-nodes:x:@execute-file/*
@@ -331,7 +331,7 @@ sqlite.connect:x:@.arguments/*/database
                      type:long
                   get-value:x:@.compacted
                neq
-                  convert:x:@.payload/*/membership_version
+                  convert:x:@.payload/*/elders_version
                      type:long
                   get-value:x:@.version
                neq
@@ -346,11 +346,11 @@ sqlite.connect:x:@.arguments/*/database
                   crypto.hash.sha256:x:@.cp/*/snapshot
                   get-value:x:@.payload/*/state_hash
             .lambda
-               throw:Checkpoint does not match the economy, its sequence, its membership, its epoch, its supply or its snapshot
+               throw:Checkpoint does not match the economy, its sequence, its eldership, its epoch, its supply or its snapshot
                   public:bool:true
                   status:int:400
 
-         // The snapshot is the state the checkpoint describes, with exactly the verified membership.
+         // The snapshot is the state the checkpoint describes, with exactly the verified eldership.
          json2lambda:x:@.cp/*/snapshot
          .snapshot
          add:x:@.snapshot
@@ -377,17 +377,17 @@ sqlite.connect:x:@.arguments/*/database
                      status:int:400
          if
             neq
-               get-count:x:@.snapshot/*/members/*
-               get-count:x:@.members/*
+               get-count:x:@.snapshot/*/elders/*
+               get-count:x:@.elders/*
             .lambda
-               throw:Snapshot members are not the verified membership
+               throw:Snapshot elders are not the verified eldership
                   public:bool:true
                   status:int:400
-         for-each:x:@.snapshot/*/members/*
+         for-each:x:@.snapshot/*/elders/*
             .key:x:@.dp/#
             unwrap:x:-
             .found:bool:false
-            for-each:x:@.members/*
+            for-each:x:@.elders/*
                if
                   eq:x:@.dp/#
                      get-value:x:@.key
@@ -398,19 +398,19 @@ sqlite.connect:x:@.arguments/*/database
                eq:x:@.found
                   .:bool:false
                .lambda
-                  throw:Snapshot members are not the verified membership
+                  throw:Snapshot elders are not the verified eldership
                      public:bool:true
                      status:int:400
 
-         // Signed by a majority of that membership, or their delegates.
+         // Signed by a majority of that eldership, or their delegates.
          .verify
             economy:x:@.economy
+            elders
             payload:x:@.cp/*/payload
-            members
             signatures
          unwrap:x:@.verify/*
-         add:x:@.verify/*/members
-            get-nodes:x:@.members/*
+         add:x:@.verify/*/elders
+            get-nodes:x:@.elders/*
          add:x:@.verify/*/signatures
             get-nodes:x:@.cp/*/signatures/*
          add:x:+
@@ -419,7 +419,7 @@ sqlite.connect:x:@.arguments/*/database
 
          // Installing the snapshot, the kept entries and the checkpoint.
          sqlite.transaction.create
-            sqlite.execute:delete from members
+            sqlite.execute:delete from elders
             sqlite.execute:delete from wallets
             for-each:x:@.snapshot/*/wallets/*
                execute-file:/modules/logos/lib/key.hl
@@ -430,9 +430,9 @@ sqlite.connect:x:@.arguments/*/database
                      key:x:@.dp/#/*/key
                      balance:x:@.dp/#/*/balance
                      nonce:x:@.dp/#/*/nonce
-            for-each:x:@.members/*
+            for-each:x:@.elders/*
                sqlite.create
-                  table:members
+                  table:elders
                   values
                      key:x:@.dp/#
                      since:x:@.dp/#/*/since
@@ -443,7 +443,7 @@ sqlite.connect:x:@.arguments/*/database
                   sequence:x:@.compacted
                   ledger_hash:x:@.payload/*/ledger_hash
                   supply:x:@.payload/*/supply
-                  membership_version:x:@.version
+                  elders_version:x:@.version
                where
                   and
                      id.eq:x:@.economy
@@ -474,7 +474,7 @@ sqlite.connect:x:@.arguments/*/database
                      payload:x:@.dp/#/*/payload
                      proposer:x:@.dp/#/*/proposer
                      signature:
-                     membership_version:x:@.dp/#/*/membership_version
+                     elders_version:x:@.dp/#/*/elders_version
                      expires:x:@.dp/#/*/expires
                      status:executed
             for-each:x:@.migrations/*
@@ -500,7 +500,7 @@ sqlite.connect:x:@.arguments/*/database
                   values
                      checkpoint:x:@.cp/*/id
                      kind:checkpoint
-                     member:x:@.dp/#/*/member
+                     elder:x:@.dp/#/*/elder
                      signature:x:@.dp/#/*/signature
                if
                   exists:x:@.dp/#/*/delegation
@@ -510,7 +510,7 @@ sqlite.connect:x:@.arguments/*/database
                         values
                            checkpoint:x:@.cp/*/id
                            kind:checkpoint
-                           member:x:@.dp/#/*/member
+                           elder:x:@.dp/#/*/elder
                            delegate:x:@.dp/#/*/delegation/*/delegate
                            nonce:x:@.dp/#/*/delegation/*/nonce
                            signature:x:@.dp/#/*/delegation/*/signature
@@ -540,7 +540,7 @@ sqlite.connect:x:@.arguments/*/database
       for-each:x:@.backup/*/delegates/*
          execute-file:/modules/logos/lib/delegation-verify.hl
             economy:x:@.economy
-            member:x:@.dp/#/*/member
+            wallet:x:@.dp/#/*/wallet
             delegate:x:@.dp/#/*/delegate
             nonce:x:@.dp/#/*/nonce
             signature:x:@.dp/#/*/signature
@@ -550,7 +550,7 @@ sqlite.connect:x:@.arguments/*/database
                key
             where
                and
-                  key.eq:x:@.dp/#/*/member
+                  key.eq:x:@.dp/#/*/wallet
          if
             not
                exists:x:@sqlite.read/*
@@ -561,7 +561,7 @@ sqlite.connect:x:@.arguments/*/database
          sqlite.create
             table:delegates
             values
-               member:x:@.dp/#/*/member
+               wallet:x:@.dp/#/*/wallet
                delegate:x:@.dp/#/*/delegate
                nonce:x:@.dp/#/*/nonce
                signature:x:@.dp/#/*/signature

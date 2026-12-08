@@ -1,6 +1,6 @@
 /*
- * Records a voting member's signed yes or no vote on a pending proposal, see SPEC.md 2.5. Executes the
- * proposal in the same transaction once strictly more than half of the voting members voted yes, or
+ * Records an elder's signed yes or no vote on a pending proposal, see SPEC.md 2.5. Executes the
+ * proposal in the same transaction once strictly more than half of the elders voted yes, or
  * marks it rejected once that can no longer happen.
  *
  * Runs on the caller's open [sqlite.connect], and inside the caller's transaction or lock where
@@ -8,7 +8,7 @@
  */
 .arguments
    proposal:string
-   member:string
+   elder:string
    vote:string
    signature:string
 validators.mandatory:x:@.arguments/*/proposal
@@ -20,7 +20,7 @@ validators.enum:x:@.arguments/*/vote
    .:no
 validators.mandatory:x:@.arguments/*/signature
 execute-file:/modules/logos/lib/key.hl
-   value:x:@.arguments/*/member
+   value:x:@.arguments/*/elder
 execute-file:/modules/logos/lib/economy.hl
 .economy
 add:x:@.economy
@@ -31,16 +31,16 @@ set-value:x:@.payload
    execute-file:/modules/logos/lib/canonical.hl
       fields
          economy:x:@.economy/*/id
-         member:x:@.arguments/*/member
+         elder:x:@.arguments/*/elder
          proposal:x:@.arguments/*/proposal
          type:vote
          vote:x:@.arguments/*/vote
 execute-file:/modules/logos/lib/verify.hl
    payload:x:@.payload
-   key:x:@.arguments/*/member
+   key:x:@.arguments/*/elder
    signature:x:@.arguments/*/signature
 
-// The proposal must exist, be pending, be unexpired, and target the current membership.
+// The proposal must exist, be pending, be unexpired, and target the current eldership.
 sqlite.read
    table:proposals
    where
@@ -75,8 +75,8 @@ if
          public:bool:true
          status:int:409
 if
-   neq:x:@.proposal/*/membership_version
-      get-value:x:@.economy/*/membership_version
+   neq:x:@.proposal/*/elders_version
+      get-value:x:@.economy/*/elders_version
    .lambda
       sqlite.update
          table:proposals
@@ -85,37 +85,37 @@ if
          where
             and
                id.eq:x:@.proposal/*/id
-      throw:Membership changed after this proposal was created
+      throw:Eldership changed after this proposal was created
          public:bool:true
          status:int:409
 
-// Only current voting members vote, and only once.
+// Only current elders vote, and only once.
 sqlite.read
-   table:members
+   table:elders
    columns
       key
    where
       and
-         key.eq:x:@.arguments/*/member
+         key.eq:x:@.arguments/*/elder
 if
    not
       exists:x:@sqlite.read/*
    .lambda
-      throw:Only voting members can vote
+      throw:Only elders can vote
          public:bool:true
          status:int:403
 sqlite.read
    table:votes
    columns
-      member
+      elder
    where
       and
          proposal.eq:x:@.proposal/*/id
-         member.eq:x:@.arguments/*/member
+         elder.eq:x:@.arguments/*/elder
 if
    exists:x:@sqlite.read/*
    .lambda
-      throw:Member has already voted on this proposal
+      throw:Elder has already voted on this proposal
          public:bool:true
          status:int:409
 
@@ -124,19 +124,19 @@ sqlite.transaction.create
       table:votes
       values
          proposal:x:@.proposal/*/id
-         member:x:@.arguments/*/member
+         elder:x:@.arguments/*/elder
          vote:x:@.arguments/*/vote
          signature:x:@.arguments/*/signature
 
-   // Majority is floor(members / 2) + 1.
-   .members
-   set-value:x:@.members
-      sqlite.scalar:select count(*) from members
+   // Majority is floor(elders / 2) + 1.
+   .elders
+   set-value:x:@.elders
+      sqlite.scalar:select count(*) from elders
    .majority
    set-value:x:@.majority
       math.add
          math.divide
-            get-value:x:@.members
+            get-value:x:@.elders
             .:long:2
          .:long:1
    .yes
@@ -160,7 +160,7 @@ sqlite.transaction.create
       mt
          get-value:x:@.no
          math.subtract
-            get-value:x:@.members
+            get-value:x:@.elders
             get-value:x:@.majority
       .lambda
          sqlite.update

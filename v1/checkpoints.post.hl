@@ -1,6 +1,6 @@
 /*
  * Proposes a checkpoint of the state at the current ledger head. Administrator only; the
- * checkpoint has no authority until a majority of its members sign it. See SPEC.md 5.
+ * checkpoint has no authority until a majority of its elders sign it. See SPEC.md 5.
  */
 .arguments
 

@@ -1,11 +1,11 @@
 /*
- * Test client helper: builds, signs and submits [member]'s [vote] on [proposal] in [economy], signed
+ * Test client helper: builds, signs and submits [elder]'s [vote] on [proposal] in [economy], signed
  * with [private]. Returns the vote's result.
  */
 .arguments
    economy:string
+   elder:string
    private:string
-   member:string
    proposal:string
    vote:string
 .payload
@@ -13,7 +13,7 @@ set-value:x:@.payload
    execute-file:/modules/logos/lib/canonical.hl
       fields
          economy:x:@.arguments/*/economy
-         member:x:@.arguments/*/member
+         elder:x:@.arguments/*/elder
          proposal:x:@.arguments/*/proposal
          type:vote
          vote:x:@.arguments/*/vote
@@ -24,7 +24,7 @@ set-value:x:@.signature
       key:x:@.arguments/*/private
 execute-file:/modules/logos/lib/vote.hl
    proposal:x:@.arguments/*/proposal
-   member:x:@.arguments/*/member
+   elder:x:@.arguments/*/elder
    vote:x:@.arguments/*/vote
    signature:x:@.signature
 return-nodes:x:-/*

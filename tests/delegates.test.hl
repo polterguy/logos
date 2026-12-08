@@ -1,9 +1,9 @@
 /*
- * Delegated checkpoint keys: a member's delegate signs checkpoints and squashes for it and nothing
+ * Delegated checkpoint keys: an elder's delegate signs checkpoints and squashes for it and nothing
  * else, delegations cannot be replayed or shared, revoking one stops it at once, and a backup
  * restores with every delegation verified.
  *
- * Ledger built here: 0 genesis, 1 wallet, 2 member.add. Both members delegate.
+ * Ledger built here: 0 genesis, 1 wallet, 2 elder.add. Both elders delegate.
  */
 .arguments
 execute-file:/modules/logos/tests/helpers/genesis.hl
@@ -17,18 +17,18 @@ add:x:@.bob
    get-nodes:x:@execute-file/*
 execute-file:/modules/logos/tests/helpers/propose.hl
    economy:x:@.founder/*/economy
+   elder:x:@.bob/*/public
+   elders_version:1
    private:x:@.bob/*/private
    proposer:x:@.bob/*/public
-   type:member.add
-   member:x:@.bob/*/public
-   membership_version:1
+   type:elder.add
    nonce:delegate-test-nonce-001
 .proposal:x:@execute-file/*/id
 unwrap:x:-
 execute-file:/modules/logos/tests/helpers/vote.hl
    economy:x:@.founder/*/economy
+   elder:x:@.founder/*/public
    private:x:@.founder/*/private
-   member:x:@.founder/*/public
    proposal:x:@.proposal
    vote:yes
 execute-file:/modules/logos/tests/helpers/key.hl
@@ -41,19 +41,19 @@ add:x:@.d2
    get-nodes:x:@execute-file/*
 
 
-// Delegating, with the nonce rule, never to the own key, and never to another member's delegate.
+// Delegating, with the nonce rule, never to the own key, and never to another elder's delegate.
 execute-file:/modules/logos/tests/helpers/delegate.hl
    economy:x:@.founder/*/economy
+   wallet:x:@.founder/*/public
    private:x:@.founder/*/private
-   member:x:@.founder/*/public
    delegate:x:@.d1/*/public
    nonce:1
 .e
 try
    execute-file:/modules/logos/tests/helpers/delegate.hl
       economy:x:@.founder/*/economy
+      wallet:x:@.founder/*/public
       private:x:@.founder/*/private
-      member:x:@.founder/*/public
       delegate:x:@.d1/*/public
       nonce:1
 .catch
@@ -67,8 +67,8 @@ execute-file:/modules/logos/tests/helpers/fails.hl
 try
    execute-file:/modules/logos/tests/helpers/delegate.hl
       economy:x:@.founder/*/economy
+      wallet:x:@.bob/*/public
       private:x:@.bob/*/private
-      member:x:@.bob/*/public
       delegate:x:@.bob/*/public
       nonce:1
 .catch
@@ -82,8 +82,8 @@ execute-file:/modules/logos/tests/helpers/fails.hl
 try
    execute-file:/modules/logos/tests/helpers/delegate.hl
       economy:x:@.founder/*/economy
+      wallet:x:@.bob/*/public
       private:x:@.bob/*/private
-      member:x:@.bob/*/public
       delegate:x:@.d1/*/public
       nonce:1
 .catch
@@ -97,26 +97,26 @@ execute-file:/modules/logos/tests/helpers/fails.hl
 try
    execute-file:/modules/logos/tests/helpers/delegate.hl
       economy:x:@.founder/*/economy
+      wallet:x:@.bob/*/public
       private:x:@.d2/*/private
-      member:x:@.bob/*/public
       delegate:x:@.d2/*/public
       nonce:1
 .catch
    set-value:x:@.e
       get-value:x:@.arguments/*/message
 execute-file:/modules/logos/tests/helpers/fails.hl
-   name:delegation not signed by the member
+   name:delegation not signed by the wallet
    message:x:@.e
    contains:Signature does not verify
 execute-file:/modules/logos/tests/helpers/delegate.hl
    economy:x:@.founder/*/economy
+   wallet:x:@.bob/*/public
    private:x:@.bob/*/private
-   member:x:@.bob/*/public
    delegate:x:@.d2/*/public
    nonce:1
 
 
-// Delegates sign checkpoints, each only for its own member.
+// Delegates sign checkpoints, each only for its own elder.
 execute-file:/modules/logos/lib/checkpoint-propose.hl
 .cp
 add:x:@.cp
@@ -130,21 +130,21 @@ set-value:x:@.signature
 try
    execute-file:/modules/logos/lib/checkpoint-sign.hl
       checkpoint:x:@.cp/*/id
-      member:x:@.founder/*/public
+      elder:x:@.founder/*/public
       delegate:x:@.d2/*/public
       signature:x:@.signature
 .catch
    set-value:x:@.e
       get-value:x:@.arguments/*/message
 execute-file:/modules/logos/tests/helpers/fails.hl
-   name:another member's delegate
+   name:another elder's delegate
    message:x:@.e
-   contains:not the member's current delegate
+   contains:not the elder's current delegate
 .e
 try
    execute-file:/modules/logos/lib/checkpoint-sign.hl
       checkpoint:x:@.cp/*/id
-      member:x:@.founder/*/public
+      elder:x:@.founder/*/public
       delegate:x:@.d1/*/public
       signature:x:@.signature
 .catch
@@ -161,7 +161,7 @@ set-value:x:@.signature
       key:x:@.d1/*/private
 execute-file:/modules/logos/lib/checkpoint-sign.hl
    checkpoint:x:@.cp/*/id
-   member:x:@.founder/*/public
+   elder:x:@.founder/*/public
    delegate:x:@.d1/*/public
    signature:x:@.signature
 .signature
@@ -171,7 +171,7 @@ set-value:x:@.signature
       key:x:@.d2/*/private
 execute-file:/modules/logos/lib/checkpoint-sign.hl
    checkpoint:x:@.cp/*/id
-   member:x:@.bob/*/public
+   elder:x:@.bob/*/public
    delegate:x:@.d2/*/public
    signature:x:@.signature
 .status:x:@execute-file/*/status
@@ -182,15 +182,15 @@ execute-file:/modules/logos/tests/helpers/equal.hl
    actual:x:@.status
 
 
-// A delegate cannot vote: only the member's own key does.
+// A delegate cannot vote: only the elder's own key does.
 execute-file:/modules/logos/tests/helpers/propose.hl
    economy:x:@.founder/*/economy
+   elders_version:2
    private:x:@.bob/*/private
    proposer:x:@.bob/*/public
    type:mint
    recipient:x:@.bob/*/public
    amount:10
-   membership_version:2
    nonce:delegate-test-nonce-002
 .mint:x:@execute-file/*/id
 unwrap:x:-
@@ -198,8 +198,8 @@ unwrap:x:-
 try
    execute-file:/modules/logos/tests/helpers/vote.hl
       economy:x:@.founder/*/economy
+      elder:x:@.founder/*/public
       private:x:@.d1/*/private
-      member:x:@.founder/*/public
       proposal:x:@.mint
       vote:yes
 .catch
@@ -214,15 +214,15 @@ execute-file:/modules/logos/tests/helpers/fails.hl
 // Revoking stops the delegate at once, and nothing revokes twice.
 execute-file:/modules/logos/tests/helpers/delegate.hl
    economy:x:@.founder/*/economy
+   wallet:x:@.founder/*/public
    private:x:@.founder/*/private
-   member:x:@.founder/*/public
    nonce:2
 .e
 try
    execute-file:/modules/logos/tests/helpers/delegate.hl
       economy:x:@.founder/*/economy
+      wallet:x:@.founder/*/public
       private:x:@.founder/*/private
-      member:x:@.founder/*/public
       nonce:3
 .catch
    set-value:x:@.e
@@ -244,7 +244,7 @@ set-value:x:@.signature
 try
    execute-file:/modules/logos/lib/squash-sign.hl
       checkpoint:x:@.cp/*/id
-      member:x:@.founder/*/public
+      elder:x:@.founder/*/public
       delegate:x:@.d1/*/public
       signature:x:@.signature
 .catch
@@ -253,7 +253,7 @@ try
 execute-file:/modules/logos/tests/helpers/fails.hl
    name:revoked delegate
    message:x:@.e
-   contains:not the member's current delegate
+   contains:not the elder's current delegate
 .signature
 set-value:x:@.signature
    execute-file:/modules/logos/tests/helpers/sign.hl
@@ -261,7 +261,7 @@ set-value:x:@.signature
       key:x:@.founder/*/private
 execute-file:/modules/logos/lib/squash-sign.hl
    checkpoint:x:@.cp/*/id
-   member:x:@.founder/*/public
+   elder:x:@.founder/*/public
    signature:x:@.signature
 .signature
 set-value:x:@.signature
@@ -270,7 +270,7 @@ set-value:x:@.signature
       key:x:@.d2/*/private
 execute-file:/modules/logos/lib/squash-sign.hl
    checkpoint:x:@.cp/*/id
-   member:x:@.bob/*/public
+   elder:x:@.bob/*/public
    delegate:x:@.d2/*/public
    signature:x:@.signature
 .status:x:@execute-file/*/status
@@ -281,7 +281,7 @@ execute-file:/modules/logos/tests/helpers/equal.hl
    actual:x:@.status
 .proofs
 set-value:x:@.proofs
-   sqlite.scalar:"select group_concat(kind, ',') from (select kind from checkpoint_delegations order by kind, member)"
+   sqlite.scalar:"select group_concat(kind, ',') from (select kind from checkpoint_delegations order by kind, elder)"
 execute-file:/modules/logos/tests/helpers/equal.hl
    name:delegation proofs kept
    expected:"checkpoint,checkpoint,squash"

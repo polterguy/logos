@@ -6,9 +6,9 @@ execution.throttle:logos.read
 
 sqlite.connect:logos
    execute-file:/modules/logos/lib/economy.hl
-   .members
-   set-value:x:@.members
-      sqlite.scalar:select count(*) from members
+   .elders
+   set-value:x:@.elders
+      sqlite.scalar:select count(*) from elders
    .wallets
    set-value:x:@.wallets
       sqlite.scalar:select count(*) from wallets
@@ -26,8 +26,8 @@ sqlite.connect:logos
       sequence:x:@execute-file/*/sequence
       ledger_hash:x:@execute-file/*/ledger_hash
       supply:x:@execute-file/*/supply
-      membership_version:x:@execute-file/*/membership_version
-      members:x:@.members
+      elders_version:x:@execute-file/*/elders_version
+      elders:x:@.elders
       wallets:x:@.wallets
       compacted_to:x:@.compacted
       genesis:x:@execute-file/*/genesis

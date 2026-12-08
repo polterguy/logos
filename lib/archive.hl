@@ -1,6 +1,6 @@
 /*
  * Returns the history archive of ratified [checkpoint], see SPEC.md 6.1: every ledger entry up to
- * the checkpoint's sequence, so members can keep what squashing it deletes. It is a backup of the
+ * the checkpoint's sequence, so elders can keep what squashing it deletes. It is a backup of the
  * economy as it was at the checkpoint, starting from the latest squash's checkpoint if there was
  * one, with the checkpoint itself as [target]. Anybody can verify it with lib/archive-verify.hl,
  * without the server. Throws a public 409 if the checkpoint is not ratified, or if a squash already

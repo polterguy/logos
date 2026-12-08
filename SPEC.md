@@ -4,7 +4,7 @@
 
 LOGOS is a protocol for creating independent currencies. Each economy has one server
 that orders operations, and clients that hold the keys. The server never holds a
-private key and cannot spend, mint or change membership by itself.
+private key and cannot spend, mint or change eldership by itself.
 
 The key words MUST, MUST NOT, SHOULD and MAY are to be read as described in RFC 2119.
 
@@ -55,7 +55,7 @@ signs from its own data, and MUST NOT sign a payload supplied by a server.
 | nonce (genesis, proposal) | 16 to 64 characters of `A-Z a-z 0-9 _ -`, unique |
 | hash, id | 64 lowercase hexadecimal characters (SHA-256) |
 | expires | unix time in seconds, as decimal digits |
-| membership_version | decimal digits, no leading zero |
+| elders_version | decimal digits, no leading zero |
 
 Amounts are integers counting the currency's smallest unit. With `precision` 2, the
 amount `150` means `1.50`. The total supply can never exceed `9223372036854775807`,
@@ -78,7 +78,7 @@ or the same operation in another economy.
 ### 2.1 genesis
 
 Creates the economy. Signed by the founder, who receives the initial supply and
-becomes the only voting member.
+becomes the only elder.
 
 ```json
 {"currency":"Village Coin","founder":"<public key>","initial_supply":"100000000","name":"Village Economy","nonce":"<unique>","precision":"2","symbol":"VIL","type":"genesis","version":"1"}
@@ -122,25 +122,25 @@ The server accepts it only if:
 It then subtracts `amount` from the sender, adds it to the recipient, and sets the
 sender's nonce to `nonce`. The total supply does not change.
 
-### 2.4 Proposals: mint, member.add, member.remove, server.migrate
+### 2.4 Proposals: mint, elder.add, elder.remove, server.migrate
 
 Any registered wallet can propose. The proposer signs the proposal, which proves who
 proposed it, but the proposal's authority comes only from votes.
 
 ```json
-{"amount":"1000","economy":"<id>","expires":"1798000000","membership_version":"3","nonce":"<unique>","proposer":"<public key>","reason":"<sha256 or empty>","recipient":"<public key>","type":"mint"}
-{"economy":"<id>","expires":"1798000000","member":"<public key>","membership_version":"3","nonce":"<unique>","proposer":"<public key>","type":"member.add"}
-{"economy":"<id>","expires":"1798000000","member":"<public key>","membership_version":"3","nonce":"<unique>","proposer":"<public key>","type":"member.remove"}
-{"economy":"<id>","expires":"1798000000","membership_version":"3","nonce":"<unique>","proposer":"<public key>","server":"https://example.com/magic/modules/logos/v1","type":"server.migrate"}
+{"amount":"1000","economy":"<id>","elders_version":"3","expires":"1798000000","nonce":"<unique>","proposer":"<public key>","reason":"<sha256 or empty>","recipient":"<public key>","type":"mint"}
+{"economy":"<id>","elder":"<public key>","elders_version":"3","expires":"1798000000","nonce":"<unique>","proposer":"<public key>","type":"elder.add"}
+{"economy":"<id>","elder":"<public key>","elders_version":"3","expires":"1798000000","nonce":"<unique>","proposer":"<public key>","type":"elder.remove"}
+{"economy":"<id>","elders_version":"3","expires":"1798000000","nonce":"<unique>","proposer":"<public key>","server":"https://example.com/magic/modules/logos/v1","type":"server.migrate"}
 ```
 
 - The **proposal id** is `sha256(payload)`.
-- `membership_version` MUST equal the economy's current membership version.
+- `elders_version` MUST equal the economy's current elders version.
 - `expires` MUST be in the future and at most 30 days ahead.
 - `reason` is the SHA-256 of a description kept outside the ledger, or the empty
   string. Personal information never goes into a payload.
-- `member.add`: the candidate must be a registered wallet and not already a member.
-- `member.remove`: the member must be a member, and the final member cannot be removed.
+- `elder.add`: the candidate must be a registered wallet and not already an elder.
+- `elder.remove`: the elder must be an elder, and the final elder cannot be removed.
 - `mint`: the recipient must be registered, and the new supply must not exceed
   `9223372036854775807`.
 - `server.migrate`: `server` is the new server's API base URL: `https`, a host name whose
@@ -151,24 +151,24 @@ proposed it, but the proposal's authority comes only from votes.
 
 ### 2.5 vote
 
-A voting member's decision on a proposal. Signed by the member.
+An elder's decision on a proposal. Signed by the elder.
 
 ```json
-{"economy":"<id>","member":"<public key>","proposal":"<proposal id>","type":"vote","vote":"yes"}
+{"economy":"<id>","elder":"<public key>","proposal":"<proposal id>","type":"vote","vote":"yes"}
 ```
 
-`vote` is `yes` or `no`. Each member votes once per proposal. Votes are accepted only
-while the proposal is pending, unexpired, and its membership version is current.
+`vote` is `yes` or `no`. Each elder votes once per proposal. Votes are accepted only
+while the proposal is pending, unexpired, and its elders version is current.
 
-- The required number of yes votes is `floor(members / 2) + 1`, strictly more than half.
+- The required number of yes votes is `floor(elders / 2) + 1`, strictly more than half.
   Abstentions do not lower it.
 - When the yes votes reach it, the proposal executes at once and is appended to the
   ledger. It can never execute again.
-- When so many members voted no that the majority is unreachable, it is rejected.
-- Executing `member.add` or `member.remove` increases the membership version by one
+- When so many elders voted no that the majority is unreachable, it is rejected.
+- Executing `elder.add` or `elder.remove` increases the elders version by one
   and invalidates every other pending proposal. They must be proposed again against
-  the new membership.
-- Removing a member never changes their balance.
+  the new eldership.
+- Removing an elder never changes their balance.
 
 ## 3. Ledger
 
@@ -190,8 +190,8 @@ Each entry holds:
 
 For genesis, `wallet.create` and `transfer`, `signatures` holds the one signer's
 signature over `payload`. For an executed proposal it holds the **yes votes**, sorted
-by key: each one is that member's signature over the vote payload
-`{"economy":…,"member":<key>,"proposal":<operation>,"type":"vote","vote":"yes"}`.
+by key: each one is that elder's signature over the vote payload
+`{"economy":…,"elder":<key>,"proposal":<operation>,"type":"vote","vote":"yes"}`.
 
 The entry hash commits to the history and to the signatures:
 
@@ -207,16 +207,16 @@ hash = sha256(canonical({
 
 A client verifies the ledger by replaying it from a state it trusts: every `previous`
 links to the prior `hash`, every `operation` is the hash of its `payload`, every `hash`
-recomputes, every signature verifies, every vote comes from a member of the membership
+recomputes, every signature verifies, every vote comes from an elder of the elders
 at that point, and every state change follows section 2.
 
 ## 4. State
 
-The state is the JSON object below. Every scalar is a string, `members` is sorted, and
+The state is the JSON object below. Every scalar is a string, `elders` is sorted, and
 `wallets` is sorted by `key` in byte order.
 
 ```json
-{"economy":"…","epoch":"1","ledger_hash":"…","members":["…"],"membership_version":"1","sequence":"2","supply":"1000","version":"1","wallets":[{"balance":"900","key":"…","nonce":"1"}]}
+{"economy":"…","elders":["…"],"elders_version":"1","epoch":"1","ledger_hash":"…","sequence":"2","supply":"1000","version":"1","wallets":[{"balance":"900","key":"…","nonce":"1"}]}
 ```
 
 `state_hash = sha256(state)`. Two parties that accepted the same ledger compute the
@@ -231,27 +231,27 @@ deletes history against.
 
 The administrator proposes a checkpoint of the state at the current ledger head. The
 server stores that state as the checkpoint's **snapshot** (section 4, without
-`state_hash`), and members sign the checkpoint payload:
+`state_hash`), and elders sign the checkpoint payload:
 
 ```json
-{"economy":"…","epoch":"1","ledger_hash":"…","membership_version":"2","previous":"<checkpoint id or 64 zeros>","sequence":"5","state_hash":"…","supply":"1000","type":"ledger.checkpoint"}
+{"economy":"…","elders_version":"2","epoch":"1","ledger_hash":"…","previous":"<checkpoint id or 64 zeros>","sequence":"5","state_hash":"…","supply":"1000","type":"ledger.checkpoint"}
 ```
 
 - The **checkpoint id** is `sha256(payload)`.
 - `previous` is the id of the latest ratified checkpoint, so ratified checkpoints form a
   chain. A client MUST refuse a checkpoint that does not extend the chain it accepted.
-- Only the members in the checkpoint's own snapshot can sign it, the membership at that
+- Only the elders in the checkpoint's own snapshot can sign it, the elders at that
   sequence. It is **ratified** once strictly more than half of them signed.
 - A new proposal supersedes a checkpoint that is still pending. There is at most one
   live checkpoint per sequence.
-- A member MUST only sign after computing the state at `sequence` independently and
+- An elder MUST only sign after computing the state at `sequence` independently and
   getting the same `state_hash` and `ledger_hash`. A client MUST NOT accept a
-  membership list from a checkpoint as proof of that checkpoint's authority; it
-  authenticates the signers from the membership it already trusts.
+  eldership list from a checkpoint as proof of that checkpoint's authority; it
+  authenticates the signers from the elders it already trusts.
 
 A client that replayed the ledger to `sequence` verifies a checkpoint by comparing
 hashes. A client that did not, for example after being offline across a squash,
-verifies the snapshot against `state_hash` and the signatures against the membership
+verifies the snapshot against `state_hash` and the signatures against the elders
 it trusts, then continues from the snapshot. That trusts the majority's signatures; it
 is not an independent replay from genesis, and a client MUST present it as such.
 
@@ -264,8 +264,8 @@ A delegate can do nothing else: it cannot transfer, propose or vote.
 The wallet signs, with its main key, either a delegation or a revocation:
 
 ```json
-{"delegate":"<key>","economy":"…","member":"<wallet key>","nonce":"1","type":"checkpoint.delegate"}
-{"economy":"…","member":"<wallet key>","nonce":"2","type":"checkpoint.revoke"}
+{"delegate":"<key>","economy":"…","nonce":"1","type":"checkpoint.delegate","wallet":"<wallet key>"}
+{"economy":"…","nonce":"2","type":"checkpoint.revoke","wallet":"<wallet key>"}
 ```
 
 - `nonce` MUST be the wallet's previous delegation nonce plus one, starting at 1, so a
@@ -273,42 +273,42 @@ The wallet signs, with its main key, either a delegation or a revocation:
 - A new delegation replaces the current delegate. A revocation removes it at once.
 - A delegate MUST NOT be the wallet's own key, and MUST NOT be another wallet's delegate.
 - To sign with a delegate, a client adds `delegate` to `POST checkpoint-signatures` or
-  `POST squash-signatures`, and the delegate signs the payload. It counts as the member's
-  signature only if `delegate` is the member's current delegate at that moment.
+  `POST squash-signatures`, and the delegate signs the payload. It counts as the elder's
+  signature only if `delegate` is the elder's current delegate at that moment.
 - The server keeps the delegation that authorised each delegate signature with the
   signature, and `GET checkpoint` returns it as `delegations`, so anybody can verify a
-  delegate signature later: the member signed the delegation, and the delegate signed
+  delegate signature later: the elder signed the delegation, and the delegate signed
   the checkpoint. A later revocation does not invalidate signatures made before it.
 
 A stolen delegate key can only sign checkpoint and squash payloads the server proposes.
-A member who suspects one revokes it with the main key.
+An elder who suspects one revokes it with the main key.
 
 ## 6. Squashing
 
 Squashing deletes history covered by a ratified checkpoint from the server. It
-changes no balance, nonce, membership, ledger head or state hash.
+changes no balance, nonce, eldership, ledger head or state hash.
 
 1. The administrator requests the squash of a ratified checkpoint whose sequence is
    above every earlier squash.
-2. Current voting members sign the squash payload:
+2. Current elders sign the squash payload:
 
    ```json
    {"checkpoint":"<checkpoint id>","economy":"…","type":"ledger.squash"}
    ```
 
-3. Once strictly more than half of the **current** members signed, the server deletes,
+3. Once strictly more than half of the **current** elders signed, the server deletes,
    in one transaction, every `wallet.create` and `transfer` entry with a sequence up to
    the checkpoint's.
 
-Genesis and every executed proposal (`mint`, membership and `server.migrate` entries) are
-never deleted, so the membership that authorises future checkpoints, the epoch and the
+Genesis and every executed proposal (`mint`, eldership and `server.migrate` entries) are
+never deleted, so the elders that authorises future checkpoints, the epoch and the
 supply can always be authenticated from genesis, and a restore knows every proposal that
 executed, so none can execute twice. The ledger keeps every
 remaining entry's `previous` and `hash`; entries after the checkpoint link to the
 unchanged history. Replay protection lives in the state (nonces) and in the proposals
 table, neither of which squashing touches.
 
-Members who want the history SHOULD download its archive (section 6.1) before signing.
+Elders who want the history SHOULD download its archive (section 6.1) before signing.
 
 ### 6.1 Archives
 
@@ -330,13 +330,13 @@ describes, which replays every entry up to the target and checks the result agai
 
 - its `id` MUST be the SHA-256 of its `payload`,
 - every field of the payload except `previous` and `type` MUST equal the replayed state
-  (economy, epoch, ledger hash, membership version, sequence, supply, state hash),
-- it MUST be signed by strictly more than half of the replayed members, each by the
-  member or by a delegate with the member's signed delegation (section 5.1).
+  (economy, epoch, ledger hash, elders version, sequence, supply, state hash),
+- it MUST be signed by strictly more than half of the replayed elders, each by the
+  elder or by a delegate with the elder's signed delegation (section 5.1).
 
 The target's `previous` is not checked, because the checkpoint it names may not be in the
 archive. Archives of consecutive squashes chain: each one starts at the checkpoint the
-previous one ends at, so a member who keeps all of them can replay the economy from genesis.
+previous one ends at, so an elder who keeps all of them can replay the economy from genesis.
 
 Once a squash of the checkpoint is done, the server no longer has its entries, and
 `GET archive` for it returns 409.
@@ -356,8 +356,8 @@ Once a squash of the checkpoint is done, the server no longer has its entries, a
 | `economy` | the economy id |
 | `compacted_to` | the sequence of the latest squash, or -1 |
 | `entries` | every ledger entry the server still holds, in order, as `GET ledger` returns them |
-| `checkpoint` | only if squashed: that squash's checkpoint, with `id`, `sequence`, `payload`, `snapshot` and its checkpoint `signatures` (`member`, `signature`, and for a delegate signature the `delegation`: `delegate`, `nonce`, the member's `signature`) |
-| `delegates` | every wallet's latest delegation or revocation (section 5.1): `member`, `delegate` (null if revoked), `nonce`, `signature` |
+| `checkpoint` | only if squashed: that squash's checkpoint, with `id`, `sequence`, `payload`, `snapshot` and its checkpoint `signatures` (`elder`, `signature`, and for a delegate signature the `delegation`: `delegate`, `nonce`, the elder's `signature`) |
+| `delegates` | every wallet's latest delegation or revocation (section 5.1): `wallet`, `delegate` (null if revoked), `nonce`, `signature` |
 | `state` | the state of section 4, as canonical JSON |
 | `state_hash` | the state hash |
 
@@ -365,21 +365,21 @@ A backup holds no private key, because the server never has one, and nothing in 
 trusted. A restore rebuilds the economy in an empty database and verifies everything:
 
 1. Genesis is verified and replayed.
-2. If `compacted_to` is not -1, the kept proposal entries (`mint`, membership and
+2. If `compacted_to` is not -1, the kept proposal entries (`mint`, eldership and
    migration) up to it are verified in order. Starting from the founder, each MUST carry yes votes, over its vote payload
-   (section 2.5), from strictly more than half of the membership before it, and MUST
-   reference that membership's version. The checkpoint MUST be at `compacted_to`, MUST be
-   signed by strictly more than half of the membership this produces, each by the member
-   or by a delegate with the member's signed delegation, its epoch MUST be 1 plus the
+   (section 2.5), from strictly more than half of the elders before it, and MUST
+   reference that eldership's version. The checkpoint MUST be at `compacted_to`, MUST be
+   signed by strictly more than half of the elders this produces, each by the elder
+   or by a delegate with the elder's signed delegation, its epoch MUST be 1 plus the
    number of kept migrations, its supply MUST be genesis' supply plus the kept mints, its
-   snapshot MUST hash to its `state_hash`, and the snapshot's members MUST be exactly that
-   membership. The snapshot's wallets, members and ledger head are then installed, and every
+   snapshot MUST hash to its `state_hash`, and the snapshot's elders MUST be exactly that
+   eldership. The snapshot's wallets, elders and ledger head are then installed, and every
    kept proposal is recorded as executed.
 3. Every later entry is replayed: its `sequence` and `previous` MUST extend the head, its
    `operation` MUST be the SHA-256 of its canonical `payload`, its `hash` MUST be the entry
    hash of section 3, and the operation MUST pass every check of section 2, signatures
-   included. A mint or membership entry's signatures MUST be yes votes of strictly more
-   than half of the members at that point, and its proposal MUST NOT have executed
+   included. A mint or eldership entry's signatures MUST be yes votes of strictly more
+   than half of the elders at that point, and its proposal MUST NOT have executed
    before. A proposal's expiry is not checked again.
 4. If the economy migrated, its latest migration becomes `arrived`: the restored server
    is the economy's home (section 8.1).
@@ -420,12 +420,12 @@ When a sync replays a migration, the replica follows the economy to its new serv
 
 ### 8.1 Server migration and epochs
 
-An economy moves to another server only when a majority of its members approve it. The
+An economy moves to another server only when a majority of its elders approve it. The
 **migration certificate** is a `server.migrate` proposal (section 2.4) with the yes votes
-of strictly more than half of the voting members, executed like any proposal: it is a
+of strictly more than half of the elders, executed like any proposal: it is a
 ledger entry, with the votes as its signatures.
 
-1. A member proposes `server.migrate` with the new server's API base URL, and the members
+1. An elder proposes `server.migrate` with the new server's API base URL, and the elders
    vote on it on the current server.
 2. When it executes, the economy's `epoch` increases by one, every other pending proposal
    becomes invalid, and the current server records the migration as `departed`. From then
@@ -451,7 +451,7 @@ and only a new `server.migrate` proposal, voted where the economy lives, can mov
 
 All endpoints are under `/magic/modules/logos/v1/`. Arguments of POST endpoints are a
 JSON object of strings. Errors return a JSON body with `message` and an HTTP status:
-400 for invalid input or signatures, 403 for non-members voting, 404 for unknown
+400 for invalid input or signatures, 403 for non-elders voting, 404 for unknown
 wallets or proposals, 409 for conflicts (wrong nonce, duplicates, outdated proposals,
 writes to a replica or to a server the economy moved away from), and 429 when a caller
 exceeds a rate limit (section 10.1).
@@ -460,24 +460,24 @@ exceeds a rate limit (section 10.1).
 |---|---|
 | `GET economy` | economy id, currency, genesis payload, ledger head, counts, and `compacted_to`, the highest squashed sequence or -1 |
 | `GET state` | the state (section 4) plus `state_hash` |
-| `GET wallet?key=` | one wallet's balance, nonce, and whether it is a member |
+| `GET wallet?key=` | one wallet's balance, nonce, and whether it is an elder |
 | `POST wallets` | `wallet.create`: `key`, `signature` |
 | `POST transfers` | `transfer`: `sender`, `recipient`, `amount`, `nonce`, `signature` |
-| `GET members` | voting members and the sequence each joined at |
+| `GET elders` | elders and the sequence each joined at |
 | `GET proposals?status=&offset=&limit=` | proposals, newest first |
 | `GET proposal?id=` | one proposal, its votes, and the yes votes required |
 | `POST proposals` | a proposal's fields plus `signature` |
-| `POST votes` | `proposal`, `member`, `vote`, `signature` |
+| `POST votes` | `proposal`, `elder`, `vote`, `signature` |
 | `GET ledger?after=&limit=` | entries with sequence greater than `after` (default -1), at most 1000 |
 | `POST genesis` | genesis fields plus `signature`; administrator only |
 | `POST checkpoints` | propose a checkpoint at the head; administrator only |
 | `GET checkpoints?status=&offset=&limit=` | checkpoints, newest first |
 | `GET checkpoint?id=` | one checkpoint, its snapshot, and its signatures |
-| `POST checkpoint-signatures` | `checkpoint`, `member`, `signature`, and `delegate` when a delegate signed |
+| `POST checkpoint-signatures` | `checkpoint`, `elder`, `signature`, and `delegate` when a delegate signed |
 | `POST squashes` | request the squash of a ratified `checkpoint`; administrator only |
-| `POST squash-signatures` | `checkpoint`, `member`, `signature`, and `delegate` when a delegate signed |
-| `POST delegates` | `member`, `delegate` (left out to revoke), `nonce`, `signature`; section 5.1 |
-| `GET delegate?member=` | the member's current `delegate` and its `nonce` |
+| `POST squash-signatures` | `checkpoint`, `elder`, `signature`, and `delegate` when a delegate signed |
+| `POST delegates` | `wallet`, `delegate` (left out to revoke), `nonce`, `signature`; section 5.1 |
+| `GET delegate?wallet=` | the wallet's current `delegate` and its `nonce` |
 | `GET archive`, `POST archive-verify` | archives, section 6.1 |
 | `GET backup`, `POST verify`, `POST restore` | backups, section 7 |
 | `POST replica`, `POST replica-sync`, `GET replica` | replicas, section 8 |
@@ -490,21 +490,21 @@ do. There is no endpoint that changes a balance directly.
 
 The server orders operations and can censor them, and it can show different valid
 histories to different clients. It cannot forge a signature, so it cannot spend a
-wallet's tokens, mint, or change membership. Clients that retain the ledger hash and
+wallet's tokens, mint, or change eldership. Clients that retain the ledger hash and
 state hash they accepted can detect a rewritten history. This version assumes a
 trusted community and a generally honest server. It makes no Bitcoin-like settlement
 guarantees. Replicas (section 8) make a lost server recoverable, and let anybody check
-that the history a server shows is one the members signed. A server operator cannot keep
+that the history a server shows is one the elders signed. A server operator cannot keep
 an economy hostage: a majority can move it (section 8.1), and if the server disappears,
-any replica or backup can be restored on a new server, after which members approve its
+any replica or backup can be restored on a new server, after which elders approve its
 move there.
 
 A checkpoint signature by a delegate (section 5.1) stays valid after the delegation is
 revoked or replaced, because the checkpoints it signed while it was current must keep
 verifying. Revoking a delegate stops it signing anything new on a server, but whoever holds
-the delegate keys of more than half of the members, revoked ones included, can sign a
+the delegate keys of more than half of the elders, revoked ones included, can sign a
 checkpoint that a backup or archive restore accepts, with any balances in its snapshot.
-Members MUST keep delegate keys as safe as main keys, and SHOULD restore only backups and
+Elders MUST keep delegate keys as safe as main keys, and SHOULD restore only backups and
 archives from a server or replica they trust, and compare the state hash with one they
 accepted.
 

@@ -1,27 +1,27 @@
 /*
  * Verifies the [signatures] on a checkpoint's [payload], see SPEC.md 5 and 5.1: each by one of
- * [members], the membership in the checkpoint's snapshot, one key per child node, at most once,
- * by the member's own key or by a delegate with its [delegation] signed by the member, and by
- * strictly more than half of the members. Throws a public 400 otherwise. Each signature has
- * [member], [signature], and for a delegate signature [delegation] with [delegate], [nonce] and
- * the member's [signature].
+ * [elders], the elders in the checkpoint's snapshot, one key per child node, at most once,
+ * by the elder's own key or by a delegate with its [delegation] signed by the elder, and by
+ * strictly more than half of the elders. Throws a public 400 otherwise. Each signature has
+ * [elder], [signature], and for a delegate signature [delegation] with [delegate], [nonce] and
+ * the elder's [signature].
  */
 .arguments
    economy:string
+   elders:*
    payload:string
-   members:*
    signatures:*
-// Signed by a majority of that membership, each member once.
+// Signed by a majority of that eldership, each elder once.
 .seen
 for-each:x:@.arguments/*/signatures/*
-   .key:x:@.dp/#/*/member
+   .key:x:@.dp/#/*/elder
    unwrap:x:-
    for-each:x:@.seen/*
       if
          eq:x:@.dp/#
             get-value:x:@.key
          .lambda
-            throw:A member signed the checkpoint twice
+            throw:An elder signed the checkpoint twice
                public:bool:true
                status:int:400
    unwrap:x:+/*/*
@@ -29,7 +29,7 @@ for-each:x:@.arguments/*/signatures/*
       .
          .:x:@.key
    .found:bool:false
-   for-each:x:@.arguments/*/members/*
+   for-each:x:@.arguments/*/elders/*
       if
          eq:x:@.dp/#
             get-value:x:@.key
@@ -40,11 +40,11 @@ for-each:x:@.arguments/*/signatures/*
       eq:x:@.found
          .:bool:false
       .lambda
-         throw:Checkpoint is signed by a key that was not a voting member
+         throw:Checkpoint is signed by a key that was not an elder
             public:bool:true
             status:int:400
 
-   // Signed by the member's own key, or by the delegate the member signed for.
+   // Signed by the elder's own key, or by the delegate the elder signed for.
    .signer:x:@.key
    unwrap:x:-
    if
@@ -52,7 +52,7 @@ for-each:x:@.arguments/*/signatures/*
       .lambda
          execute-file:/modules/logos/lib/delegation-verify.hl
             economy:x:@.arguments/*/economy
-            member:x:@.key
+            wallet:x:@.key
             delegate:x:@.dp/#/*/delegation/*/delegate
             nonce:x:@.dp/#/*/delegation/*/nonce
             signature:x:@.dp/#/*/delegation/*/signature
@@ -68,10 +68,10 @@ if
       get-count:x:@.seen/*
       math.add
          math.divide
-            get-count:x:@.arguments/*/members/*
+            get-count:x:@.arguments/*/elders/*
             .:long:2
          .:long:1
    .lambda
-      throw:Checkpoint is signed by fewer than a majority of its members
+      throw:Checkpoint is signed by fewer than a majority of its elders
          public:bool:true
          status:int:400

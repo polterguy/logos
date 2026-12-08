@@ -1,10 +1,10 @@
 /*
- * Records a current member's signature authorising a requested squash, which deletes the
+ * Records a current elder's signature authorising a requested squash, which deletes the
  * compactable history up to the checkpoint once strictly more than half signed. See SPEC.md 6.
  */
 .arguments
    checkpoint:string
-   member:string
+   elder:string
    signature:string
    delegate:string
 execution.throttle:logos.write

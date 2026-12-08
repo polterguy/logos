@@ -1,6 +1,6 @@
 /*
  * Returns the current financial state and its [state_hash], see SPEC.md 4. Every value is a string,
- * members and wallets are sorted by key in byte order, and the state hash is the SHA-256 of the state's
+ * elders and wallets are sorted by key in byte order, and the state hash is the SHA-256 of the state's
  * canonical JSON.
  *
  * Runs on the caller's open [sqlite.connect], and inside the caller's transaction or lock where
@@ -12,15 +12,15 @@ execute-file:/modules/logos/lib/economy.hl
 add:x:@.economy
    get-nodes:x:@execute-file/*
 sqlite.read
-   table:members
+   table:elders
    columns
       key
    order:key
    limit:-1
-.members
+.elders
 for-each:x:@sqlite.read/*
    unwrap:x:+/*/*
-   add:x:@.members
+   add:x:@.elders
       .
          .:x:@.dp/#/*/key
 sqlite.read
@@ -52,17 +52,17 @@ for-each:x:@sqlite.read/*
 // Keys in alphabetical order, every scalar a string.
 .state
    economy:x:@.economy/*/id
+   elders
+   elders_version:x:@.economy/*/elders_version
    epoch:x:@.economy/*/epoch
    ledger_hash:x:@.economy/*/ledger_hash
-   members
-   membership_version:x:@.economy/*/membership_version
    sequence:x:@.economy/*/sequence
    supply:x:@.economy/*/supply
    version:x:@.economy/*/version
    wallets
 unwrap:x:@.state/*
-add:x:@.state/*/members
-   get-nodes:x:@.members/*
+add:x:@.state/*/elders
+   get-nodes:x:@.elders/*
 add:x:@.state/*/wallets
    get-nodes:x:@.wallets/*
 for-each:x:@.state/*

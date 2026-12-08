@@ -1,8 +1,8 @@
 /*
- * Records a member's signature over a pending checkpoint's payload, see SPEC.md 5, and ratifies
- * the checkpoint once strictly more than half of the members in its own snapshot signed it.
- * Only those members can sign: the membership that existed at the checkpoint's sequence.
- * With [delegate], the member's delegated checkpoint key signed instead of the member's own key,
+ * Records an elder's signature over a pending checkpoint's payload, see SPEC.md 5, and ratifies
+ * the checkpoint once strictly more than half of the elders in its own snapshot signed it.
+ * Only those elders can sign: the elders that existed at the checkpoint's sequence.
+ * With [delegate], the elder's delegated checkpoint key signed instead of the elder's own key,
  * see SPEC.md 5.1, and the delegation is kept with the signature as proof.
  * Returns the checkpoint's [status], its [signatures] and the signatures [required].
  *
@@ -10,7 +10,7 @@
  */
 .arguments
    checkpoint:string
-   member:string
+   elder:string
    signature:string
    delegate:string
 validators.mandatory:x:@.arguments/*/checkpoint
@@ -18,7 +18,7 @@ validators.regex:x:@.arguments/*/checkpoint
    regex:"^[0-9a-f]{64}$"
 validators.mandatory:x:@.arguments/*/signature
 execute-file:/modules/logos/lib/key.hl
-   value:x:@.arguments/*/member
+   value:x:@.arguments/*/elder
 
 sqlite.read
    table:checkpoints
@@ -46,46 +46,46 @@ if
          public:bool:true
          status:int:409
 
-// The member signs the exact payload the server stored.
+// The elder signs the exact payload the server stored.
 execute-file:/modules/logos/lib/signer.hl
    payload:x:@.checkpoint/*/payload
-   member:x:@.arguments/*/member
+   elder:x:@.arguments/*/elder
    signature:x:@.arguments/*/signature
    delegate:x:@.arguments/*/delegate
 .delegation
 add:x:@.delegation
    get-nodes:x:@execute-file/*
 
-// The signer must be a member in the checkpoint's own snapshot.
+// The signer must be an elder in the checkpoint's own snapshot.
 json2lambda:x:@.checkpoint/*/snapshot
-.member:bool:false
-for-each:x:@json2lambda/*/members/*
+.elder:bool:false
+for-each:x:@json2lambda/*/elders/*
    if
       eq:x:@.dp/#
-         get-value:x:@.arguments/*/member
+         get-value:x:@.arguments/*/elder
       .lambda
-         set-value:x:@.member
+         set-value:x:@.elder
             .:bool:true
 if
-   eq:x:@.member
+   eq:x:@.elder
       .:bool:false
    .lambda
-      throw:Only voting members at the checkpoint's sequence can sign it
+      throw:Only elders at the checkpoint's sequence can sign it
          public:bool:true
          status:int:403
 sqlite.read
    table:checkpoint_signatures
    columns
-      member
+      elder
    where
       and
          checkpoint.eq:x:@.checkpoint/*/id
          kind.eq:checkpoint
-         member.eq:x:@.arguments/*/member
+         elder.eq:x:@.arguments/*/elder
 if
    exists:x:@sqlite.read/*
    .lambda
-      throw:Member has already signed this checkpoint
+      throw:Elder has already signed this checkpoint
          public:bool:true
          status:int:409
 
@@ -93,7 +93,7 @@ if
 set-value:x:@.required
    math.add
       math.divide
-         get-count:x:@json2lambda/*/members/*
+         get-count:x:@json2lambda/*/elders/*
          .:long:2
       .:long:1
 sqlite.transaction.create
@@ -102,7 +102,7 @@ sqlite.transaction.create
       values
          checkpoint:x:@.checkpoint/*/id
          kind:checkpoint
-         member:x:@.arguments/*/member
+         elder:x:@.arguments/*/elder
          signature:x:@.arguments/*/signature
    if
       exists:x:@.delegation/*
@@ -112,7 +112,7 @@ sqlite.transaction.create
             values
                checkpoint:x:@.checkpoint/*/id
                kind:checkpoint
-               member:x:@.arguments/*/member
+               elder:x:@.arguments/*/elder
                delegate:x:@.delegation/*/delegate
                nonce:x:@.delegation/*/nonce
                signature:x:@.delegation/*/signature

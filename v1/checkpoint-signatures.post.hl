@@ -1,10 +1,10 @@
 /*
- * Records a member's signature over a pending checkpoint, ratifying it once strictly more
- * than half of the members in its snapshot signed. See SPEC.md 5.
+ * Records an elder's signature over a pending checkpoint, ratifying it once strictly more
+ * than half of the elders in its snapshot signed. See SPEC.md 5.
  */
 .arguments
    checkpoint:string
-   member:string
+   elder:string
    signature:string
    delegate:string
 execution.throttle:logos.write

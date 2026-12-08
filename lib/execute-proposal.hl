@@ -1,7 +1,7 @@
 /*
- * Executes an approved [proposal] inside the caller's transaction: mints, admits or removes a member,
+ * Executes an approved [proposal] inside the caller's transaction: mints, admits or removes an elder,
  * or moves the economy to another server, appends it to the ledger with the yes votes as its
- * signatures, and marks it executed. A membership change also increases the membership version, and
+ * signatures, and marks it executed. An eldership change also increases the elders version, and
  * like a migration, invalidates every other pending proposal. A migration starts the next epoch and
  * records the new server, after which this server accepts no client writes, see SPEC.md 8.1.
  *
@@ -27,17 +27,17 @@ execute-file:/modules/logos/lib/economy.hl
 add:x:@.economy
    get-nodes:x:@execute-file/*
 
-// The yes votes, sorted by member key, are the operation's signatures.
+// The yes votes, sorted by elder key, are the operation's signatures.
 sqlite.read
    table:votes
    columns
-      member
+      elder
       signature
    where
       and
          proposal.eq:x:@.proposal/*/id
          vote.eq:yes
-   order:member
+   order:elder
    limit:-1
 .signatures
 for-each:x:@sqlite.read/*
@@ -45,7 +45,7 @@ for-each:x:@sqlite.read/*
    add:x:@.signatures
       .
          .
-            key:x:@.dp/#/*/member
+            key:x:@.dp/#/*/elder
             signature:x:@.dp/#/*/signature
 .signatures-json
 set-value:x:@.signatures-json
@@ -106,32 +106,32 @@ switch:x:@.proposal/*/type
             and
                id.eq:x:@.economy/*/id
 
-   case:member.add
+   case:elder.add
       .since
       set-value:x:@.since
          math.add
             get-value:x:@.economy/*/sequence
             .:long:1
       sqlite.create
-         table:members
+         table:elders
          values
-            key:x:@.fields/*/member
+            key:x:@.fields/*/elder
             since:x:@.since
 
-   case:member.remove
+   case:elder.remove
       if
          lt
-            sqlite.scalar:select count(*) from members
+            sqlite.scalar:select count(*) from elders
             .:long:2
          .lambda
-            throw:The final voting member cannot be removed
+            throw:The final elder cannot be removed
                public:bool:true
                status:int:409
       sqlite.delete
-         table:members
+         table:elders
          where
             and
-               key.eq:x:@.fields/*/member
+               key.eq:x:@.fields/*/elder
 
    case:server.migrate
       .epoch
@@ -166,23 +166,23 @@ switch:x:@.proposal/*/type
                status.eq:pending
                id.neq:x:@.proposal/*/id
 
-// A membership change invalidates every other pending proposal.
+// An eldership change invalidates every other pending proposal.
 if
    or
       eq:x:@.proposal/*/type
-         .:member.add
+         .:elder.add
       eq:x:@.proposal/*/type
-         .:member.remove
+         .:elder.remove
    .lambda
       .version
       set-value:x:@.version
          math.add
-            get-value:x:@.economy/*/membership_version
+            get-value:x:@.economy/*/elders_version
             .:long:1
       sqlite.update
          table:economy
          values
-            membership_version:x:@.version
+            elders_version:x:@.version
          where
             and
                id.eq:x:@.economy/*/id

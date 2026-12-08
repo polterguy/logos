@@ -1,13 +1,13 @@
 /*
- * Returns [member]'s current delegated checkpoint key, null if revoked, and the [nonce] its next
- * delegation or revocation must exceed by one. Returns nothing if the member never delegated.
+ * Returns [wallet]'s current delegated checkpoint key, null if revoked, and the [nonce] its next
+ * delegation or revocation must exceed by one. Returns nothing if the wallet never delegated.
  * See SPEC.md 5.1.
  */
 .arguments
-   member:string
+   wallet:string
 execution.throttle:logos.read
 
-validators.mandatory:x:@.arguments/*/member
+validators.mandatory:x:@.arguments/*/wallet
 sqlite.connect:logos
    sqlite.read
       table:delegates
@@ -16,5 +16,5 @@ sqlite.connect:logos
          nonce
       where
          and
-            member.eq:x:@.arguments/*/member
+            wallet.eq:x:@.arguments/*/wallet
    return-nodes:x:-/*/*

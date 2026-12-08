@@ -2,7 +2,7 @@
  * Proposes a checkpoint of the state at the current ledger head, see SPEC.md 5. Stores the
  * state as the checkpoint's snapshot, links it to the latest ratified checkpoint, and
  * supersedes any checkpoint still pending. Returns the checkpoint's [id], its canonical
- * [payload] (what members sign), [sequence] and [state_hash].
+ * [payload] (what elders sign), [sequence] and [state_hash].
  *
  * Runs on the caller's open [sqlite.connect], inside the caller's [semaphore:logos].
  */
@@ -57,9 +57,9 @@ set-value:x:@.payload
    execute-file:/modules/logos/lib/canonical.hl
       fields
          economy:x:@.state/*/economy
+         elders_version:x:@.state/*/elders_version
          epoch:x:@.state/*/epoch
          ledger_hash:x:@.state/*/ledger_hash
-         membership_version:x:@.state/*/membership_version
          previous:x:@.previous
          sequence:x:@.state/*/sequence
          state_hash:x:@.state-hash

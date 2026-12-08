@@ -1,6 +1,6 @@
 /*
  * Returns checkpoint [id] as backups and archives carry it: [id], [sequence], [payload],
- * [snapshot], and its checkpoint [signatures], each with [member], [signature], and for a
+ * [snapshot], and its checkpoint [signatures], each with [elder], [signature], and for a
  * signature a delegate made, the [delegation] that authorised it, see SPEC.md 5.1.
  *
  * Runs on the caller's open [sqlite.connect]; it never opens a connection itself.
@@ -23,13 +23,13 @@ add:x:@.result
 sqlite.read
    table:checkpoint_signatures
    columns
-      member
+      elder
       signature
    where
       and
          checkpoint.eq:x:@.arguments/*/id
          kind.eq:checkpoint
-   order:member
+   order:elder
    limit:-1
 add:x:@.result
    .
@@ -47,7 +47,7 @@ for-each:x:@.result/*/signatures/*
          and
             checkpoint.eq:x:@.arguments/*/id
             kind.eq:checkpoint
-            member.eq:x:@.dp/#/*/member
+            elder.eq:x:@.dp/#/*/elder
    if
       exists:x:@sqlite.read/*
       .lambda

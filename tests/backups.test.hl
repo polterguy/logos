@@ -2,8 +2,8 @@
  * Backups, restores and replicas: a backup restores to the same state hash, from genesis and from
  * a squash's checkpoint, every tampered backup is rejected, and a replica follows its source.
  *
- * Ledger built here: 0 genesis, 1 and 2 wallets, 3 transfer, 4 member.add, 5 mint approved by both
- * members, 6 transfer. The checkpoint covers sequence 6, so squashing it keeps entries 0, 4 and 5.
+ * Ledger built here: 0 genesis, 1 and 2 wallets, 3 transfer, 4 elder.add, 5 mint approved by both
+ * elders, 6 transfer. The checkpoint covers sequence 6, so squashing it keeps entries 0, 4 and 5.
  * Restores go into the scratch databases "logos_test_restore" and "logos_test_replica".
  */
 .arguments
@@ -30,41 +30,41 @@ execute-file:/modules/logos/tests/helpers/transfer.hl
    nonce:1
 execute-file:/modules/logos/tests/helpers/propose.hl
    economy:x:@.founder/*/economy
+   elder:x:@.bob/*/public
+   elders_version:1
    private:x:@.bob/*/private
    proposer:x:@.bob/*/public
-   type:member.add
-   member:x:@.bob/*/public
-   membership_version:1
+   type:elder.add
    nonce:backup-test-nonce-0001
 .proposal:x:@execute-file/*/id
 unwrap:x:-
 execute-file:/modules/logos/tests/helpers/vote.hl
    economy:x:@.founder/*/economy
+   elder:x:@.founder/*/public
    private:x:@.founder/*/private
-   member:x:@.founder/*/public
    proposal:x:@.proposal
    vote:yes
 execute-file:/modules/logos/tests/helpers/propose.hl
    economy:x:@.founder/*/economy
+   elders_version:2
    private:x:@.carol/*/private
    proposer:x:@.carol/*/public
    type:mint
    recipient:x:@.carol/*/public
    amount:500
-   membership_version:2
    nonce:backup-test-nonce-0002
 .proposal:x:@execute-file/*/id
 unwrap:x:-
 execute-file:/modules/logos/tests/helpers/vote.hl
    economy:x:@.founder/*/economy
+   elder:x:@.founder/*/public
    private:x:@.founder/*/private
-   member:x:@.founder/*/public
    proposal:x:@.proposal
    vote:yes
 execute-file:/modules/logos/tests/helpers/vote.hl
    economy:x:@.founder/*/economy
+   elder:x:@.bob/*/public
    private:x:@.bob/*/private
-   member:x:@.bob/*/public
    proposal:x:@.proposal
    vote:yes
 execute-file:/modules/logos/tests/helpers/transfer.hl
@@ -150,7 +150,7 @@ execute-file:/modules/logos/tests/helpers/restore-fails.hl
    backup
 
 
-// A mint approved by one of two members is not approved, whatever the hashes say.
+// A mint approved by one of two elders is not approved, whatever the hashes say.
 .bad
 add:x:@.bad
    get-nodes:x:@.backup/*
@@ -201,7 +201,7 @@ set-value:x:@.signature
       key:x:@.founder/*/private
 execute-file:/modules/logos/lib/checkpoint-sign.hl
    checkpoint:x:@.cp/*/id
-   member:x:@.founder/*/public
+   elder:x:@.founder/*/public
    signature:x:@.signature
 .signature
 set-value:x:@.signature
@@ -210,7 +210,7 @@ set-value:x:@.signature
       key:x:@.bob/*/private
 execute-file:/modules/logos/lib/checkpoint-sign.hl
    checkpoint:x:@.cp/*/id
-   member:x:@.bob/*/public
+   elder:x:@.bob/*/public
    signature:x:@.signature
 execute-file:/modules/logos/lib/squash-request.hl
    checkpoint:x:@.cp/*/id
@@ -223,7 +223,7 @@ set-value:x:@.signature
       key:x:@.founder/*/private
 execute-file:/modules/logos/lib/squash-sign.hl
    checkpoint:x:@.cp/*/id
-   member:x:@.founder/*/public
+   elder:x:@.founder/*/public
    signature:x:@.signature
 .signature
 set-value:x:@.signature
@@ -232,7 +232,7 @@ set-value:x:@.signature
       key:x:@.bob/*/private
 execute-file:/modules/logos/lib/squash-sign.hl
    checkpoint:x:@.cp/*/id
-   member:x:@.bob/*/public
+   elder:x:@.bob/*/public
    signature:x:@.signature
 
 execute-file:/modules/logos/lib/backup.hl
@@ -294,7 +294,7 @@ execute-file:/modules/logos/tests/helpers/fails.hl
    contains:Proposal was already executed
 
 
-// Without the kept membership entry, the checkpoint's signers were never members.
+// Without the kept eldership entry, the checkpoint's signers were never elders.
 .bad
 add:x:@.bad
    get-nodes:x:@.squashed/*
@@ -302,7 +302,7 @@ remove-nodes:x:@.bad/*/entries/1
 add:x:+/*/backup
    get-nodes:x:@.bad/*
 execute-file:/modules/logos/tests/helpers/restore-fails.hl
-   name:fabricated membership
+   name:fabricated eldership
    contains:does not match
    backup
 
@@ -318,7 +318,7 @@ execute-file:/modules/logos/tests/helpers/restore-fails.hl
    contains:Checkpoint does not match
    backup
 
-// A checkpoint signed by one of two members is not ratified.
+// A checkpoint signed by one of two elders is not ratified.
 .bad
 add:x:@.bad
    get-nodes:x:@.squashed/*

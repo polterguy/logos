@@ -1,6 +1,6 @@
 /*
- * Creates a mint, member.add, member.remove or server.migrate proposal signed by its proposer, who can be any
- * registered wallet, see SPEC.md 2.4. The proposal must reference the current membership version and
+ * Creates a mint, elder.add, elder.remove or server.migrate proposal signed by its proposer, who can be any
+ * registered wallet, see SPEC.md 2.4. The proposal must reference the current elders version and
  * expire within 30 days. Returns its [id], the SHA-256 of its canonical payload.
  *
  * Runs on the caller's open [sqlite.connect], and inside the caller's transaction or lock where
@@ -11,18 +11,18 @@
    proposer:string
    nonce:string
    expires:string
-   membership_version:string
+   elders_version:string
    recipient:string
    amount:string
    reason:string
-   member:string
+   elder:string
    server:string
    signature:string
 validators.mandatory:x:@.arguments/*/type
 validators.enum:x:@.arguments/*/type
    .:mint
-   .:member.add
-   .:member.remove
+   .:elder.add
+   .:elder.remove
    .:server.migrate
 validators.mandatory:x:@.arguments/*/signature
 validators.mandatory:x:@.arguments/*/nonce
@@ -31,8 +31,8 @@ validators.regex:x:@.arguments/*/nonce
 validators.mandatory:x:@.arguments/*/expires
 validators.regex:x:@.arguments/*/expires
    regex:"^[1-9][0-9]{0,11}$"
-validators.mandatory:x:@.arguments/*/membership_version
-validators.regex:x:@.arguments/*/membership_version
+validators.mandatory:x:@.arguments/*/elders_version
+validators.regex:x:@.arguments/*/elders_version
    regex:"^[1-9][0-9]{0,18}$"
 execute-file:/modules/logos/lib/key.hl
    value:x:@.arguments/*/proposer
@@ -41,14 +41,14 @@ execute-file:/modules/logos/lib/economy.hl
 add:x:@.economy
    get-nodes:x:@execute-file/*
 
-// The proposal must target the current membership, and expire within 30 days.
+// The proposal must target the current eldership, and expire within 30 days.
 if
    neq
-      convert:x:@.arguments/*/membership_version
+      convert:x:@.arguments/*/elders_version
          type:long
-      get-value:x:@.economy/*/membership_version
+      get-value:x:@.economy/*/elders_version
    .lambda
-      throw:Proposal does not reference the current membership version
+      throw:Proposal does not reference the current elders version
          public:bool:true
          status:int:409
 .now
@@ -120,24 +120,24 @@ switch:x:@.arguments/*/type
             fields
                amount:x:@.arguments/*/amount
                economy:x:@.economy/*/id
+               elders_version:x:@.arguments/*/elders_version
                expires:x:@.arguments/*/expires
-               membership_version:x:@.arguments/*/membership_version
                nonce:x:@.arguments/*/nonce
                proposer:x:@.arguments/*/proposer
                reason:x:@.arguments/*/reason
                recipient:x:@.arguments/*/recipient
                type:mint
 
-   case:member.add
+   case:elder.add
       execute-file:/modules/logos/lib/key.hl
-         value:x:@.arguments/*/member
+         value:x:@.arguments/*/elder
       sqlite.read
          table:wallets
          columns
             key
          where
             and
-               key.eq:x:@.arguments/*/member
+               key.eq:x:@.arguments/*/elder
       if
          not
             exists:x:@sqlite.read/*
@@ -146,64 +146,64 @@ switch:x:@.arguments/*/type
                public:bool:true
                status:int:404
       sqlite.read
-         table:members
+         table:elders
          columns
             key
          where
             and
-               key.eq:x:@.arguments/*/member
+               key.eq:x:@.arguments/*/elder
       if
          exists:x:@sqlite.read/*
          .lambda
-            throw:Candidate is already a voting member
+            throw:Candidate is already an elder
                public:bool:true
                status:int:409
       set-value:x:@.payload
          execute-file:/modules/logos/lib/canonical.hl
             fields
                economy:x:@.economy/*/id
+               elder:x:@.arguments/*/elder
+               elders_version:x:@.arguments/*/elders_version
                expires:x:@.arguments/*/expires
-               member:x:@.arguments/*/member
-               membership_version:x:@.arguments/*/membership_version
                nonce:x:@.arguments/*/nonce
                proposer:x:@.arguments/*/proposer
-               type:member.add
+               type:elder.add
 
-   case:member.remove
+   case:elder.remove
       execute-file:/modules/logos/lib/key.hl
-         value:x:@.arguments/*/member
+         value:x:@.arguments/*/elder
       sqlite.read
-         table:members
+         table:elders
          columns
             key
          where
             and
-               key.eq:x:@.arguments/*/member
+               key.eq:x:@.arguments/*/elder
       if
          not
             exists:x:@sqlite.read/*
          .lambda
-            throw:Wallet is not a voting member
+            throw:Wallet is not an elder
                public:bool:true
                status:int:404
       if
          lt
-            sqlite.scalar:select count(*) from members
+            sqlite.scalar:select count(*) from elders
             .:long:2
          .lambda
-            throw:The final voting member cannot be removed
+            throw:The final elder cannot be removed
                public:bool:true
                status:int:409
       set-value:x:@.payload
          execute-file:/modules/logos/lib/canonical.hl
             fields
                economy:x:@.economy/*/id
+               elder:x:@.arguments/*/elder
+               elders_version:x:@.arguments/*/elders_version
                expires:x:@.arguments/*/expires
-               member:x:@.arguments/*/member
-               membership_version:x:@.arguments/*/membership_version
                nonce:x:@.arguments/*/nonce
                proposer:x:@.arguments/*/proposer
-               type:member.remove
+               type:elder.remove
 
    case:server.migrate
       execute-file:/modules/logos/lib/server.hl
@@ -212,8 +212,8 @@ switch:x:@.arguments/*/type
          execute-file:/modules/logos/lib/canonical.hl
             fields
                economy:x:@.economy/*/id
+               elders_version:x:@.arguments/*/elders_version
                expires:x:@.arguments/*/expires
-               membership_version:x:@.arguments/*/membership_version
                nonce:x:@.arguments/*/nonce
                proposer:x:@.arguments/*/proposer
                server:x:@.arguments/*/server
@@ -248,7 +248,7 @@ sqlite.create
       payload:x:@.payload
       proposer:x:@.arguments/*/proposer
       signature:x:@.arguments/*/signature
-      membership_version:x:@.economy/*/membership_version
+      elders_version:x:@.economy/*/elders_version
       expires:x:@.expires
 yield
    id:x:@.id

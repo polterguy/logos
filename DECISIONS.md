@@ -36,7 +36,7 @@ overruled; SPEC.md is then updated with it.
    proposal in the same transaction. No separate "execute" call, so no window where an
    approved proposal waits.
 
-9. **Proposals are rejected early.** When enough members voted no that the majority is
+9. **Proposals are rejected early.** When enough elders voted no that the majority is
    unreachable, the proposal is marked rejected instead of waiting for expiry.
 
 10. **Any wallet can propose, only votes authorise.** The proposer's signature is stored
@@ -62,7 +62,7 @@ overruled; SPEC.md is then updated with it.
 16. **The epoch counts server migrations.** It starts at 1 and each majority-approved
     migration increases it, see 37 to 41.
 
-17. **Votes cannot be changed.** A member's first vote on a proposal is final.
+17. **Votes cannot be changed.** An elder's first vote on a proposal is final.
 
 18. **Checkpoints are not ledger entries.** They are certificates about the ledger, kept
     in their own table, so proposing or ratifying one never changes the ledger hash.
@@ -71,12 +71,12 @@ overruled; SPEC.md is then updated with it.
     now, under the write lock, so the snapshot is exact without reconstructing past states.
 
 20. **Checkpoint signers come from the snapshot, squash signers from the present.** A
-    checkpoint is a statement about one sequence, so the members at that sequence vouch
-    for it. Deleting shared history affects everybody now, so the current members decide.
+    checkpoint is a statement about one sequence, so the elders at that sequence vouch
+    for it. Deleting shared history affects everybody now, so the current elders decide.
 
-21. **Members sign checkpoints with their main key or a delegate.** See 30 to 33.
+21. **Elders sign checkpoints with their main key or a delegate.** See 30 to 33.
 
-22. **Squashing keeps genesis, membership and migration entries forever.** They are few,
+22. **Squashing keeps genesis, eldership and migration entries forever.** They are few,
     and they are what lets any client authenticate future checkpoints, and their epoch,
     from genesis.
 
@@ -91,9 +91,9 @@ overruled; SPEC.md is then updated with it.
     transaction and SQLite cannot nest them, so a restore builds a separate database and
     only moves it into place once it verified completely. A failed restore changes nothing.
 
-26. **A squashed backup authenticates its checkpoint from genesis.** The kept membership
-    entries let a restore recompute, from the founder alone, who the members were at the
-    checkpoint, so a server cannot invent a membership that signs a fake snapshot.
+26. **A squashed backup authenticates its checkpoint from genesis.** The kept eldership
+    entries let a restore recompute, from the founder alone, who the elders were at the
+    checkpoint, so a server cannot invent a set of elders that signs a fake snapshot.
 
 27. **A restore never replaces an economy.** It only runs on a server without one. Replacing
     a live economy is a decision for a person deleting a database, not for an endpoint.
@@ -113,7 +113,7 @@ overruled; SPEC.md is then updated with it.
     state hash. Every delegate signature carries the signed delegation that authorised it,
     so it stays verifiable without the ledger.
 
-32. **One delegate per wallet, one wallet per delegate.** A delegate shared by two members
+32. **One delegate per wallet, one wallet per delegate.** A delegate shared by two elders
     would let one signature count twice.
 
 33. **Delegation nonces survive restores.** A backup carries every wallet's latest signed
@@ -125,19 +125,19 @@ overruled; SPEC.md is then updated with it.
     verification path to get right, not two.
 
 35. **The server does not keep archives.** Squashing exists to delete data from the server.
-    Members, or anybody, download the archive before a squash and keep it themselves;
+    Elders, or anybody, download the archive before a squash and keep it themselves;
     the server only answers for checkpoints it has not squashed yet.
 
 36. **Archives start where the last squash ended.** An archive after a squash cannot hold
     the deleted entries, so it starts from that squash's checkpoint, authenticated as a
     backup's is. Keeping every archive therefore keeps the whole history.
 
-37. **A migration certificate is a proposal.** Moving the economy is the members' decision,
-    so it uses the same majority vote and the same ledger entry as minting or membership,
+37. **A migration certificate is a proposal.** Moving the economy is the elders' decision,
+    so it uses the same majority vote and the same ledger entry as minting or eldership,
     and replays and verifies like them. No new kind of signature was needed.
 
 38. **The old server freezes itself.** Once the migration executes, it rejects every write
-    but keeps answering reads, so the new server, replicas and members can still fetch the
+    but keeps answering reads, so the new server, replicas and elders can still fetch the
     history it holds.
 
 39. **The new server arrives by restoring.** It verifies the whole economy, migration
@@ -158,7 +158,7 @@ overruled; SPEC.md is then updated with it.
 
 43. **Revoked delegate signatures still verify in old checkpoints.** A delegation is not a
     ledger entry, so nothing orders it against a checkpoint; rejecting superseded delegations
-    would break every restore after a member rotates their key. The limit is stated in
+    would break every restore after an elder rotates their key. The limit is stated in
     SPEC.md 10 instead.
 
 44. **Migration URLs are public https host names.** Replicas follow a migration without

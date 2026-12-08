@@ -28,7 +28,7 @@ sqlite.connect:logos
          payload
          proposer
          signature
-         membership_version
+         elders_version
          expires
          status
          created

@@ -1,12 +1,12 @@
 /*
- * Returns the voting members, sorted by key, with the ledger sequence each joined at.
+ * Returns the elders, sorted by key, with the ledger sequence each joined at.
  */
 .arguments
 execution.throttle:logos.read
 
 sqlite.connect:logos
    sqlite.read
-      table:members
+      table:elders
       columns
          key
          since

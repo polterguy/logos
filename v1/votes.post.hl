@@ -1,10 +1,10 @@
 /*
- * Records a voting member's signed yes or no vote on a proposal, executing the proposal
- * once strictly more than half of the voting members have voted yes. See SPEC.md, "vote".
+ * Records an elder's signed yes or no vote on a proposal, executing the proposal
+ * once strictly more than half of the elders have voted yes. See SPEC.md, "vote".
  */
 .arguments
    proposal:string
-   member:string
+   elder:string
    vote:string
    signature:string
 execution.throttle:logos.write

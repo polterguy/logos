@@ -47,7 +47,7 @@ from [SPEC.md](SPEC.md).
 - Checkpoint signatures in backups and archives are verified by `lib/checkpoint-verify.hl`,
   and exported by `lib/checkpoint-export.hl`; keep one copy of each rule.
 - Checkpoint and squash signatures are verified by `lib/signer.hl`, which accepts the
-  member's own key or its current delegate. Votes, transfers and proposals use
+  elder's own key or its current delegate. Votes, transfers and proposals use
   `lib/verify.hl` with the main key only, and must stay that way.
 - Write endpoints execute `lib/writable.hl` first, so a replica rejects them. A new
   write endpoint does the same.

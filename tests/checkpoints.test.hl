@@ -2,7 +2,7 @@
 /*
  * Checkpoints and squashing: the squashing tests the LOGOS design requires.
  *
- * Ledger built here: 0 genesis, 1 and 2 wallets, 3 transfer, 4 member.add, 5 transfer.
+ * Ledger built here: 0 genesis, 1 and 2 wallets, 3 transfer, 4 elder.add, 5 transfer.
  * The checkpoint covers sequence 5, so squashing it keeps entries 0 and 4 only.
  */
 .arguments
@@ -29,18 +29,18 @@ execute-file:/modules/logos/tests/helpers/transfer.hl
    nonce:1
 execute-file:/modules/logos/tests/helpers/propose.hl
    economy:x:@.founder/*/economy
+   elder:x:@.bob/*/public
+   elders_version:1
    private:x:@.bob/*/private
    proposer:x:@.bob/*/public
-   type:member.add
-   member:x:@.bob/*/public
-   membership_version:1
+   type:elder.add
    nonce:cp-test-nonce-00001
 .proposal:x:@execute-file/*/id
 unwrap:x:-
 execute-file:/modules/logos/tests/helpers/vote.hl
    economy:x:@.founder/*/economy
+   elder:x:@.founder/*/public
    private:x:@.founder/*/private
-   member:x:@.founder/*/public
    proposal:x:@.proposal
    vote:yes
 execute-file:/modules/logos/tests/helpers/transfer.hl
@@ -115,9 +115,9 @@ set-value:x:@.fake
    execute-file:/modules/logos/lib/canonical.hl
       fields
          economy:x:@.founder/*/economy
+         elders_version:2
          epoch:1
          ledger_hash:x:@.state/*/ledger_hash
-         membership_version:2
          previous:0000000000000000000000000000000000000000000000000000000000000000
          sequence:5
          state_hash:x:@.fraud-hash
@@ -132,7 +132,7 @@ set-value:x:@.signature
 try
    execute-file:/modules/logos/lib/checkpoint-sign.hl
       checkpoint:x:@.cp/*/id
-      member:x:@.founder/*/public
+      elder:x:@.founder/*/public
       signature:x:@.signature
 .catch
    set-value:x:@.e
@@ -143,7 +143,7 @@ execute-file:/modules/logos/tests/helpers/fails.hl
    contains:Signature does not verify
 
 
-// Only members in the checkpoint's snapshot sign it.
+// Only elders in the checkpoint's snapshot sign it.
 .signature
 set-value:x:@.signature
    execute-file:/modules/logos/tests/helpers/sign.hl
@@ -153,18 +153,18 @@ set-value:x:@.signature
 try
    execute-file:/modules/logos/lib/checkpoint-sign.hl
       checkpoint:x:@.cp/*/id
-      member:x:@.carol/*/public
+      elder:x:@.carol/*/public
       signature:x:@.signature
 .catch
    set-value:x:@.e
       get-value:x:@.arguments/*/message
 execute-file:/modules/logos/tests/helpers/fails.hl
-   name:non-member checkpoint signature
+   name:non-elder checkpoint signature
    message:x:@.e
-   contains:Only voting members
+   contains:Only elders
 
 
-// Half is not a majority, both members ratify it, and nobody signs twice.
+// Half is not a majority, both elders ratify it, and nobody signs twice.
 .signature
 set-value:x:@.signature
    execute-file:/modules/logos/tests/helpers/sign.hl
@@ -172,7 +172,7 @@ set-value:x:@.signature
       key:x:@.founder/*/private
 execute-file:/modules/logos/lib/checkpoint-sign.hl
    checkpoint:x:@.cp/*/id
-   member:x:@.founder/*/public
+   elder:x:@.founder/*/public
    signature:x:@.signature
 .status:x:@execute-file/*/status
 unwrap:x:-
@@ -184,7 +184,7 @@ execute-file:/modules/logos/tests/helpers/equal.hl
 try
    execute-file:/modules/logos/lib/checkpoint-sign.hl
       checkpoint:x:@.cp/*/id
-      member:x:@.founder/*/public
+      elder:x:@.founder/*/public
       signature:x:@.signature
 .catch
    set-value:x:@.e
@@ -200,7 +200,7 @@ set-value:x:@.signature
       key:x:@.bob/*/private
 execute-file:/modules/logos/lib/checkpoint-sign.hl
    checkpoint:x:@.cp/*/id
-   member:x:@.bob/*/public
+   elder:x:@.bob/*/public
    signature:x:@.signature
 .status:x:@execute-file/*/status
 unwrap:x:-
@@ -227,7 +227,7 @@ set-value:x:@.signature
 try
    execute-file:/modules/logos/lib/squash-sign.hl
       checkpoint:x:@.cp/*/id
-      member:x:@.founder/*/public
+      elder:x:@.founder/*/public
       signature:x:@.signature
 .catch
    set-value:x:@.e
@@ -249,7 +249,7 @@ execute-file:/modules/logos/tests/helpers/equal.hl
 // Insufficient signatures delete nothing.
 execute-file:/modules/logos/lib/squash-sign.hl
    checkpoint:x:@.cp/*/id
-   member:x:@.founder/*/public
+   elder:x:@.founder/*/public
    signature:x:@.signature
 .status:x:@execute-file/*/status
 unwrap:x:-
@@ -266,7 +266,7 @@ execute-file:/modules/logos/tests/helpers/equal.hl
    actual:x:@.entries
 
 
-// The majority squashes: only genesis and the membership entry remain.
+// The majority squashes: only genesis and the elders entry remain.
 .signature
 set-value:x:@.signature
    execute-file:/modules/logos/tests/helpers/sign.hl
@@ -274,7 +274,7 @@ set-value:x:@.signature
       key:x:@.bob/*/private
 execute-file:/modules/logos/lib/squash-sign.hl
    checkpoint:x:@.cp/*/id
-   member:x:@.bob/*/public
+   elder:x:@.bob/*/public
    signature:x:@.signature
 .status:x:@execute-file/*/status
 unwrap:x:-
@@ -287,7 +287,7 @@ set-value:x:@.kept
    sqlite.scalar:"select group_concat(sequence || ':' || type, ',') from (select sequence, type from ledger order by sequence)"
 execute-file:/modules/logos/tests/helpers/equal.hl
    name:kept entries
-   expected:"0:genesis,4:member.add"
+   expected:"0:genesis,4:elder.add"
    actual:x:@.kept
 
 

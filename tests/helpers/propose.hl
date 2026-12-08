@@ -1,19 +1,19 @@
 /*
  * Test client helper: builds, signs and submits a proposal of [type] in [economy] by [proposer], signed
- * with [private], with [recipient] and [amount] for "mint", [server] for "server.migrate", or [member]
+ * with [private], with [recipient] and [amount] for "mint", [server] for "server.migrate", or [elder]
  * otherwise. Expires in one hour.
  * Returns its [id].
  */
 .arguments
    economy:string
+   elders_version:string
+   elder:string
    private:string
    proposer:string
    type:string
-   membership_version:string
    nonce:string
    recipient:string
    amount:string
-   member:string
    server:string
 .expires
 set-value:x:@.expires
@@ -30,8 +30,8 @@ if
             fields
                amount:x:@.arguments/*/amount
                economy:x:@.arguments/*/economy
+               elders_version:x:@.arguments/*/elders_version
                expires:x:@.expires
-               membership_version:x:@.arguments/*/membership_version
                nonce:x:@.arguments/*/nonce
                proposer:x:@.arguments/*/proposer
                reason:
@@ -45,8 +45,8 @@ else-if
          execute-file:/modules/logos/lib/canonical.hl
             fields
                economy:x:@.arguments/*/economy
+               elders_version:x:@.arguments/*/elders_version
                expires:x:@.expires
-               membership_version:x:@.arguments/*/membership_version
                nonce:x:@.arguments/*/nonce
                proposer:x:@.arguments/*/proposer
                server:x:@.arguments/*/server
@@ -56,9 +56,9 @@ else
       execute-file:/modules/logos/lib/canonical.hl
          fields
             economy:x:@.arguments/*/economy
+            elder:x:@.arguments/*/elder
+            elders_version:x:@.arguments/*/elders_version
             expires:x:@.expires
-            member:x:@.arguments/*/member
-            membership_version:x:@.arguments/*/membership_version
             nonce:x:@.arguments/*/nonce
             proposer:x:@.arguments/*/proposer
             type:x:@.arguments/*/type
@@ -72,10 +72,10 @@ execute-file:/modules/logos/lib/proposal-create.hl
    proposer:x:@.arguments/*/proposer
    nonce:x:@.arguments/*/nonce
    expires:x:@.expires
-   membership_version:x:@.arguments/*/membership_version
+   elders_version:x:@.arguments/*/elders_version
    recipient:x:@.arguments/*/recipient
    amount:x:@.arguments/*/amount
-   member:x:@.arguments/*/member
+   elder:x:@.arguments/*/elder
    server:x:@.arguments/*/server
    signature:x:@.signature
 return-nodes:x:-/*

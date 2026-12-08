@@ -1,15 +1,15 @@
 /*
- * Verifies a checkpoint or squash [signature] over [payload] for [member], see SPEC.md 5.1. Without
- * [delegate], null or empty, the member's own key signed it. With it, [delegate] must be the member's current
+ * Verifies a checkpoint or squash [signature] over [payload] for [elder], see SPEC.md 5.1. Without
+ * [delegate], null or empty, the elder's own key signed it. With it, [delegate] must be the elder's current
  * delegated checkpoint key, and signed it instead; then it returns the delegation that authorised
- * it, [delegate], [nonce] and the member's [signature] over the delegation, for the caller to
+ * it, [delegate], [nonce] and the elder's [signature] over the delegation, for the caller to
  * keep as proof. Throws a public 400 if the signature does not verify.
  *
  * Runs on the caller's open [sqlite.connect]; it never opens a connection itself.
  */
 .arguments
    payload:string
-   member:string
+   elder:string
    signature:string
    delegate:string
 if
@@ -23,7 +23,7 @@ if
    .lambda
       execute-file:/modules/logos/lib/verify.hl
          payload:x:@.arguments/*/payload
-         key:x:@.arguments/*/member
+         key:x:@.arguments/*/elder
          signature:x:@.arguments/*/signature
 else
    execute-file:/modules/logos/lib/key.hl
@@ -32,13 +32,13 @@ else
       table:delegates
       where
          and
-            member.eq:x:@.arguments/*/member
+            wallet.eq:x:@.arguments/*/elder
             delegate.eq:x:@.arguments/*/delegate
    if
       not
          exists:x:@sqlite.read/*
       .lambda
-         throw:This key is not the member's current delegate
+         throw:This key is not the elder's current delegate
             public:bool:true
             status:int:403
    execute-file:/modules/logos/lib/verify.hl

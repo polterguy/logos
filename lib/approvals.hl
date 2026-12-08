@@ -1,15 +1,15 @@
 /*
  * Verifies the yes votes that authorised a proposal, for replay, see SPEC.md 7. [signatures] is the
  * ledger entry's canonical JSON array of {key, signature}, [proposal] the proposal id,
- * and [members] the voting members at the time, one key per child node. Every signer must be one of
+ * and [elders] the elders at the time, one key per child node. Every signer must be one of
  * them, at most once, with a valid signature over its yes vote, and strictly more than half of them
  * must have signed. Throws a public 400 otherwise, and returns the number of signatures.
  */
 .arguments
    economy:string
+   elders:*
    proposal:string
    signatures:string
-   members:*
 json2lambda:x:@.arguments/*/signatures
 .seen
 for-each:x:@json2lambda/*
@@ -22,26 +22,26 @@ for-each:x:@json2lambda/*
          eq:x:@.dp/#
             get-value:x:@.key
          .lambda
-            throw:A member approved the same proposal twice
+            throw:An elder approved the same proposal twice
                public:bool:true
                status:int:400
    unwrap:x:+/*/*
    add:x:@.seen
       .
          .:x:@.key
-   .member:bool:false
-   for-each:x:@.arguments/*/members/*
+   .elder:bool:false
+   for-each:x:@.arguments/*/elders/*
       if
          eq:x:@.dp/#
             get-value:x:@.key
          .lambda
-            set-value:x:@.member
+            set-value:x:@.elder
                .:bool:true
    if
-      eq:x:@.member
+      eq:x:@.elder
          .:bool:false
       .lambda
-         throw:An approval is signed by a key that was not a voting member
+         throw:An approval is signed by a key that was not an elder
             public:bool:true
             status:int:400
    .vote
@@ -49,7 +49,7 @@ for-each:x:@json2lambda/*
       execute-file:/modules/logos/lib/canonical.hl
          fields
             economy:x:@.arguments/*/economy
-            member:x:@.dp/#/*/key
+            elder:x:@.dp/#/*/key
             proposal:x:@.arguments/*/proposal
             type:vote
             vote:yes
@@ -64,14 +64,14 @@ set-value:x:@.count
 set-value:x:@.required
    math.add
       math.divide
-         get-count:x:@.arguments/*/members/*
+         get-count:x:@.arguments/*/elders/*
          .:long:2
       .:long:1
 if
    lt:x:@.count
       get-value:x:@.required
    .lambda
-      throw:Approved by fewer than a majority of the voting members
+      throw:Approved by fewer than a majority of the elders
          public:bool:true
          status:int:400
 return:x:@.count

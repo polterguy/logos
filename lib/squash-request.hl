@@ -1,7 +1,7 @@
 /*
- * Marks a ratified [checkpoint] as requested for squashing, see SPEC.md 6, so voting clients
+ * Marks a ratified [checkpoint] as requested for squashing, see SPEC.md 6, so elders' clients
  * know to verify it and sign the squash. Only the administrator requests a squash, but only a
- * majority of the current members can authorise it. Returns the squash [payload] they sign.
+ * majority of the current elders can authorise it. Returns the squash [payload] they sign.
  *
  * Runs on the caller's open [sqlite.connect], inside the caller's [semaphore:logos].
  */

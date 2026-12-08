@@ -29,12 +29,12 @@ sqlite.connect:logos
       table:checkpoint_signatures
       columns
          kind
-         member
+         elder
          signature
       where
          and
             checkpoint.eq:x:@.arguments/*/id
-      order:member
+      order:elder
       limit:-1
    add:x:@.result
       .
@@ -45,14 +45,14 @@ sqlite.connect:logos
       table:checkpoint_delegations
       columns
          kind
-         member
+         elder
          delegate
          nonce
          signature
       where
          and
             checkpoint.eq:x:@.arguments/*/id
-      order:member
+      order:elder
       limit:-1
    add:x:@.result
       .

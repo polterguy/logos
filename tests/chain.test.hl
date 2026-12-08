@@ -24,41 +24,41 @@ execute-file:/modules/logos/tests/helpers/transfer.hl
    nonce:1
 execute-file:/modules/logos/tests/helpers/propose.hl
    economy:x:@.founder/*/economy
+   elder:x:@.bob/*/public
+   elders_version:1
    private:x:@.bob/*/private
    proposer:x:@.bob/*/public
-   type:member.add
-   member:x:@.bob/*/public
-   membership_version:1
+   type:elder.add
    nonce:chain-test-nonce-0001
 .proposal:x:@execute-file/*/id
 unwrap:x:-
 execute-file:/modules/logos/tests/helpers/vote.hl
    economy:x:@.founder/*/economy
+   elder:x:@.founder/*/public
    private:x:@.founder/*/private
-   member:x:@.founder/*/public
    proposal:x:@.proposal
    vote:yes
 execute-file:/modules/logos/tests/helpers/propose.hl
    economy:x:@.founder/*/economy
+   elders_version:2
    private:x:@.bob/*/private
    proposer:x:@.bob/*/public
    type:mint
    recipient:x:@.bob/*/public
    amount:40
-   membership_version:2
    nonce:chain-test-nonce-0002
 .proposal:x:@execute-file/*/id
 unwrap:x:-
 execute-file:/modules/logos/tests/helpers/vote.hl
    economy:x:@.founder/*/economy
+   elder:x:@.founder/*/public
    private:x:@.founder/*/private
-   member:x:@.founder/*/public
    proposal:x:@.proposal
    vote:yes
 execute-file:/modules/logos/tests/helpers/vote.hl
    economy:x:@.founder/*/economy
+   elder:x:@.bob/*/public
    private:x:@.bob/*/private
-   member:x:@.bob/*/public
    proposal:x:@.proposal
    vote:yes
 
@@ -124,7 +124,7 @@ for-each:x:@sqlite.read/*
             execute-file:/modules/logos/lib/canonical.hl
                fields
                   economy:x:@.founder/*/economy
-                  member:x:@.dp/#/*/key
+                  elder:x:@.dp/#/*/key
                   proposal:x:@.operation
                   type:vote
                   vote:yes

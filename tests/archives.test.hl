@@ -127,7 +127,7 @@ set-value:x:@.signature
       key:x:@.founder/*/private
 execute-file:/modules/logos/lib/squash-sign.hl
    checkpoint:x:@.cp1
-   member:x:@.founder/*/public
+   elder:x:@.founder/*/public
    signature:x:@.signature
 .e
 try
@@ -173,7 +173,7 @@ set-value:x:@.signature
       key:x:@.founder/*/private
 execute-file:/modules/logos/lib/checkpoint-sign.hl
    checkpoint:x:@.cp2/*/id
-   member:x:@.founder/*/public
+   elder:x:@.founder/*/public
    signature:x:@.signature
 
 

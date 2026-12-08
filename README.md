@@ -21,12 +21,12 @@ money.
 
 - **Your keys, your money.** Every transfer is signed on the member's own device. The server
   never holds a private key, so neither it nor its administrator can spend a single token.
-- **One member, one vote.** New money, new members and every change of rules need the signed
-  votes of more than half of the voting members. Wealth buys no votes.
+- **One elder, one vote.** New money, new elders and every change of rules need the signed
+  votes of more than half of the elders. Wealth buys no votes.
 - **Nothing hidden.** Every operation lands in a hash-chained ledger anybody can download,
   replay and verify. Two people who accepted the same ledger compute the same state hash,
   down to the last balance.
-- **No lock-in.** The members can move their economy to another server by majority vote.
+- **No lock-in.** The elders can move their economy to another server by majority vote.
   The old server stops accepting writes, the new one verifies the whole history and takes
   over. No server operator can keep an economy hostage.
 - **Built to last.** Backups that anybody can verify, read-only replicas that follow the
@@ -43,12 +43,12 @@ Everything the protocol specifies is implemented and tested:
   and initial supply.
 - **Wallets and transfers:** P-256 keys, signed transfers, replay protection by nonce, and
   integer arithmetic that can never overflow.
-- **Governance:** signed proposals to mint, admit a member or remove one, decided by a signed
+- **Governance:** signed proposals to mint, admit an elder or remove one, decided by a signed
   majority vote.
 - **The ledger:** every operation hash-chained, with its signatures, so it can be replayed
   and verified by anybody.
 - **Checkpoints:** majority-signed statements of the full state at a point in the ledger, which
-  members can sign with a separate, revocable **delegated key** that can sign nothing else.
+  elders can sign with a separate, revocable **delegated key** that can sign nothing else.
 - **Squashing and archives:** a majority can delete old transactions from the server. Before it
   does, anybody can download a **history archive** that verifies on its own, so the history
   is never lost to those who want it.
@@ -67,7 +67,7 @@ authors can check their implementation byte for byte.
 
 LOGOS assumes a community that broadly trusts the server it runs. The server orders
 operations, so it can delay or refuse them, but it cannot forge a signature, so it cannot
-spend, mint or change the membership. Members who keep the hashes they accepted will notice
+spend, mint or change the elders. Elders who keep the hashes they accepted will notice
 if history is rewritten. LOGOS makes no Bitcoin-style settlement guarantees, and it does not
 try to. See [SPEC.md](SPEC.md), section 10.
 
@@ -99,12 +99,12 @@ semaphore:logos
       execute-file:/modules/logos/lib/replica-sync.hl
 ```
 
-Before members sign a squash, they download `GET archive?checkpoint=<id>`, which holds every
+Before elders sign a squash, they download `GET archive?checkpoint=<id>`, which holds every
 entry the squash deletes. See [SPEC.md](SPEC.md), sections 6.1, 7 and 8.
 
 ### Moving to another server
 
-Members vote on a `server.migrate` proposal naming the new server. Once a majority approves
+Elders vote on a `server.migrate` proposal naming the new server. Once a majority approves
 it, the old server stops accepting writes, and the new server's administrator restores the
 old server's backup, which verifies everything and makes the new server the economy's home.
 See [SPEC.md](SPEC.md), section 8.1.

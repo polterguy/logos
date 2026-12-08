@@ -1,15 +1,15 @@
 /*
  * Sets or revokes a wallet's delegated checkpoint key, see SPEC.md 5.1. With [delegate], the
- * [member] wallet authorises that key to sign checkpoints and squashes for it, and nothing else;
- * without it, the member revokes its current delegate. Either is signed by the member's own key.
- * [nonce] must be the member's current delegation nonce plus one, starting at 1, so an old
+ * [wallet] authorises that key to sign checkpoints and squashes for it, and nothing else;
+ * without it, the wallet revokes its current delegate. Either is signed by the wallet's own key.
+ * [nonce] must be the wallet's current delegation nonce plus one, starting at 1, so an old
  * delegation can never be submitted again. Returns the [delegate], null after a revocation, and
  * the [nonce].
  *
  * Runs on the caller's open [sqlite.connect], inside the caller's [semaphore:logos].
  */
 .arguments
-   member:string
+   wallet:string
    delegate:string
    nonce:string
    signature:string
@@ -17,10 +17,10 @@ execute-file:/modules/logos/lib/economy.hl
 .economy:x:@execute-file/*/id
 unwrap:x:-
 
-// Signed by the member's own key.
+// Signed by the wallet's own key.
 execute-file:/modules/logos/lib/delegation-verify.hl
    economy:x:@.economy
-   member:x:@.arguments/*/member
+   wallet:x:@.arguments/*/wallet
    delegate:x:@.arguments/*/delegate
    nonce:x:@.arguments/*/nonce
    signature:x:@.arguments/*/signature
@@ -32,7 +32,7 @@ sqlite.read
       key
    where
       and
-         key.eq:x:@.arguments/*/member
+         key.eq:x:@.arguments/*/wallet
 if
    not
       exists:x:@sqlite.read/*
@@ -46,7 +46,7 @@ sqlite.read
    table:delegates
    where
       and
-         member.eq:x:@.arguments/*/member
+         wallet.eq:x:@.arguments/*/wallet
 .current
 add:x:@.current
    get-nodes:x:@sqlite.read/*/*
@@ -73,7 +73,7 @@ if
          public:bool:true
          status:int:409
 
-// A delegate is never a member's own key, and serves one member only.
+// A delegate is never a wallet's own key, and serves one wallet only.
 if
    and
       exists:x:@.arguments/*/delegate
@@ -84,7 +84,7 @@ if
    .lambda
       if
          eq:x:@.arguments/*/delegate
-            get-value:x:@.arguments/*/member
+            get-value:x:@.arguments/*/wallet
          .lambda
             throw:A wallet cannot delegate to its own key
                public:bool:true
@@ -92,11 +92,11 @@ if
       sqlite.read
          table:delegates
          columns
-            member
+            wallet
          where
             and
                delegate.eq:x:@.arguments/*/delegate
-               member.neq:x:@.arguments/*/member
+               wallet.neq:x:@.arguments/*/wallet
       if
          exists:x:@sqlite.read/*
          .lambda
@@ -137,14 +137,14 @@ if
          values
          where
             and
-               member.eq:x:@.arguments/*/member
+               wallet.eq:x:@.arguments/*/wallet
 else
    add:x:./*/sqlite.create/*/values
       get-nodes:x:@.values/*
    sqlite.create
       table:delegates
       values
-         member:x:@.arguments/*/member
+         wallet:x:@.arguments/*/wallet
 yield
    delegate:x:@.values/*/delegate
    nonce:x:@.nonce

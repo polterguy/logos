@@ -1,7 +1,7 @@
 /*
- * Replays a mint, member.add, member.remove or server.migrate [entry], see SPEC.md 7. The entry's signatures are the
- * yes votes that approved it, so it is valid only if strictly more than half of the current voting
- * members signed a yes vote for it, and only if it references the current membership version and
+ * Replays a mint, elder.add, elder.remove or server.migrate [entry], see SPEC.md 7. The entry's signatures are the
+ * yes votes that approved it, so it is valid only if strictly more than half of the current
+ * elders signed a yes vote for it, and only if it references the current elders version and
  * this economy. Inserts the proposal and its votes, executes it through lib/execute-proposal.hl, and
  * rolls everything back unless the new ledger head is exactly the entry's hash. The proposal's
  * expiry is not checked, because it was checked when the votes were cast.
@@ -17,16 +17,16 @@ add:x:@.entry
 switch:x:@.entry/*/type
    case:mint
       set-value:x:@.names
-         .:amount,economy,expires,membership_version,nonce,proposer,reason,recipient,type
-   case:member.add
+         .:amount,economy,elders_version,expires,nonce,proposer,reason,recipient,type
+   case:elder.add
       set-value:x:@.names
-         .:economy,expires,member,membership_version,nonce,proposer,type
-   case:member.remove
+         .:economy,elder,elders_version,expires,nonce,proposer,type
+   case:elder.remove
       set-value:x:@.names
-         .:economy,expires,member,membership_version,nonce,proposer,type
+         .:economy,elder,elders_version,expires,nonce,proposer,type
    case:server.migrate
       set-value:x:@.names
-         .:economy,expires,membership_version,nonce,proposer,server,type
+         .:economy,elders_version,expires,nonce,proposer,server,type
    default
       throw:Unknown entry type
          public:bool:true
@@ -51,11 +51,11 @@ add:x:@.economy
    get-nodes:x:@execute-file/*
 if
    neq
-      convert:x:@.fields/*/membership_version
+      convert:x:@.fields/*/elders_version
          type:long
-      get-value:x:@.economy/*/membership_version
+      get-value:x:@.economy/*/elders_version
    .lambda
-      throw:Proposal does not reference the current membership version
+      throw:Proposal does not reference the current elders version
          public:bool:true
          status:int:400
 
@@ -82,16 +82,16 @@ switch:x:@.entry/*/type
             throw:Recipient wallet does not exist
                public:bool:true
                status:int:400
-   case:member.add
+   case:elder.add
       execute-file:/modules/logos/lib/key.hl
-         value:x:@.fields/*/member
+         value:x:@.fields/*/elder
       sqlite.read
          table:wallets
          columns
             key
          where
             and
-               key.eq:x:@.fields/*/member
+               key.eq:x:@.fields/*/elder
       if
          not
             exists:x:@sqlite.read/*
@@ -100,31 +100,31 @@ switch:x:@.entry/*/type
                public:bool:true
                status:int:400
       sqlite.read
-         table:members
+         table:elders
          columns
             key
          where
             and
-               key.eq:x:@.fields/*/member
+               key.eq:x:@.fields/*/elder
       if
          exists:x:@sqlite.read/*
          .lambda
-            throw:Candidate is already a voting member
+            throw:Candidate is already an elder
                public:bool:true
                status:int:400
-   case:member.remove
+   case:elder.remove
       sqlite.read
-         table:members
+         table:elders
          columns
             key
          where
             and
-               key.eq:x:@.fields/*/member
+               key.eq:x:@.fields/*/elder
       if
          not
             exists:x:@sqlite.read/*
          .lambda
-            throw:Wallet is not a voting member
+            throw:Wallet is not an elder
                public:bool:true
                status:int:400
 
@@ -132,22 +132,22 @@ switch:x:@.entry/*/type
       execute-file:/modules/logos/lib/server.hl
          value:x:@.fields/*/server
 
-// The yes votes of a majority of the current voting members.
+// The yes votes of a majority of the current elders.
 sqlite.read
-   table:members
+   table:elders
    columns
       key
    order:key
    limit:-1
 .approval
    economy:x:@.economy/*/id
+   elders
    proposal:x:@.entry/*/operation
    signatures:x:@.entry/*/signatures
-   members
 unwrap:x:@.approval/*
 for-each:x:@sqlite.read/*
    unwrap:x:+/*/*
-   add:x:@.approval/*/members
+   add:x:@.approval/*/elders
       .
          .:x:@.dp/#/*/key
 add:x:+
@@ -179,14 +179,14 @@ sqlite.transaction.create
          payload:x:@.entry/*/payload
          proposer:x:@.fields/*/proposer
          signature:
-         membership_version:x:@.economy/*/membership_version
+         elders_version:x:@.economy/*/elders_version
          expires:x:@.fields/*/expires
    for-each:x:@json2lambda/*
       sqlite.create
          table:votes
          values
             proposal:x:@.entry/*/operation
-            member:x:@.dp/#/*/key
+            elder:x:@.dp/#/*/key
             vote:yes
             signature:x:@.dp/#/*/signature
    execute-file:/modules/logos/lib/execute-proposal.hl

@@ -3,7 +3,7 @@
  * [database], see SPEC.md 6.1. Restores it exactly as lib/restore.hl restores a backup, which
  * replays and verifies every entry up to the archive's [target] checkpoint, and then verifies
  * the target: its id is the SHA-256 of its payload, the payload describes exactly the replayed
- * head and state, and strictly more than half of the members at that point, or their delegates,
+ * head and state, and strictly more than half of the elders at that point, or their delegates,
  * signed it. [database] must start with "logos_", and the caller deletes it afterwards.
  * Returns the [economy], [compacted_to] where the archive starts, the target [checkpoint] and
  * the [sequence] it ends at.
@@ -53,7 +53,7 @@ sqlite.connect:x:@.arguments/*/database
             status:int:400
    execute-file:/modules/logos/lib/payload.hl
       payload:x:@.archive/*/target/*/payload
-      names:economy,epoch,ledger_hash,membership_version,previous,sequence,state_hash,supply,type
+      names:economy,elders_version,epoch,ledger_hash,previous,sequence,state_hash,supply,type
    .payload
    add:x:@.payload
       get-nodes:x:@execute-file/*
@@ -83,15 +83,15 @@ sqlite.connect:x:@.arguments/*/database
                public:bool:true
                status:int:400
 
-   // Signed by a majority of the members at that point, or their delegates.
+   // Signed by a majority of the elders at that point, or their delegates.
    .verify
       economy:x:@.state/*/economy
+      elders
       payload:x:@.archive/*/target/*/payload
-      members
       signatures
    unwrap:x:@.verify/*
-   add:x:@.verify/*/members
-      get-nodes:x:@.state/*/members/*
+   add:x:@.verify/*/elders
+      get-nodes:x:@.state/*/elders/*
    add:x:@.verify/*/signatures
       get-nodes:x:@.archive/*/target/*/signatures/*
    add:x:+

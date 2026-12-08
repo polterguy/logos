@@ -8,7 +8,7 @@
  * Runs on every start, so every statement must be safe to repeat.
  */
 create table if not exists delegates (
-  member text not null primary key,
+  wallet text not null primary key,
   delegate text unique,
   nonce integer not null,
   signature text not null,
@@ -18,9 +18,9 @@ create table if not exists delegates (
 create table if not exists checkpoint_delegations (
   checkpoint text not null,
   kind text not null check (kind in ('checkpoint', 'squash')),
-  member text not null,
+  elder text not null,
   delegate text not null,
   nonce integer not null,
   signature text not null,
-  primary key (checkpoint, kind, member)
+  primary key (checkpoint, kind, elder)
 );

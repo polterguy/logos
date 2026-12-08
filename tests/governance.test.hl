@@ -1,6 +1,6 @@
 
 /*
- * Membership and monetary issuance: the governance tests the LOGOS design requires.
+ * Eldership and monetary issuance: the governance tests the LOGOS design requires.
  */
 .arguments
 execute-file:/modules/logos/tests/helpers/genesis.hl
@@ -29,66 +29,66 @@ execute-file:/modules/logos/tests/helpers/transfer.hl
 // The founder alone is a majority, and admits Bob.
 execute-file:/modules/logos/tests/helpers/propose.hl
    economy:x:@.founder/*/economy
+   elder:x:@.bob/*/public
+   elders_version:1
    private:x:@.bob/*/private
    proposer:x:@.bob/*/public
-   type:member.add
-   member:x:@.bob/*/public
-   membership_version:1
+   type:elder.add
    nonce:gov-test-nonce-0001
 .proposal:x:@execute-file/*/id
 unwrap:x:-
 execute-file:/modules/logos/tests/helpers/vote.hl
    economy:x:@.founder/*/economy
+   elder:x:@.founder/*/public
    private:x:@.founder/*/private
-   member:x:@.founder/*/public
    proposal:x:@.proposal
    vote:yes
 .result
 add:x:@.result
    get-nodes:x:@execute-file/*
 execute-file:/modules/logos/tests/helpers/equal.hl
-   name:single member majority
+   name:single elder majority
    expected:executed
    actual:x:@.result/*/status
 
 
-// A proposal must reference the current membership version.
+// A proposal must reference the current elders version.
 .e
 try
    execute-file:/modules/logos/tests/helpers/propose.hl
       economy:x:@.founder/*/economy
+      elders_version:1
       private:x:@.bob/*/private
       proposer:x:@.bob/*/public
       type:mint
       recipient:x:@.bob/*/public
       amount:10
-      membership_version:1
       nonce:gov-test-nonce-0002
 .catch
    set-value:x:@.e
       get-value:x:@.arguments/*/message
 execute-file:/modules/logos/tests/helpers/fails.hl
-   name:outdated membership version
+   name:outdated elders version
    message:x:@.e
-   contains:current membership version
+   contains:current elders version
 
 
 // Exactly half is not enough, the other half executes it.
 execute-file:/modules/logos/tests/helpers/propose.hl
    economy:x:@.founder/*/economy
+   elders_version:2
    private:x:@.carol/*/private
    proposer:x:@.carol/*/public
    type:mint
    recipient:x:@.carol/*/public
    amount:10
-   membership_version:2
    nonce:gov-test-nonce-0003
 .mint:x:@execute-file/*/id
 unwrap:x:-
 execute-file:/modules/logos/tests/helpers/vote.hl
    economy:x:@.founder/*/economy
+   elder:x:@.founder/*/public
    private:x:@.founder/*/private
-   member:x:@.founder/*/public
    proposal:x:@.mint
    vote:yes
 .result
@@ -100,31 +100,31 @@ execute-file:/modules/logos/tests/helpers/equal.hl
    actual:x:@.result/*/status
 
 
-// Wallet holders who are not members cannot vote.
+// Wallet holders who are not elders cannot vote.
 .e
 try
    execute-file:/modules/logos/tests/helpers/vote.hl
       economy:x:@.founder/*/economy
+      elder:x:@.carol/*/public
       private:x:@.carol/*/private
-      member:x:@.carol/*/public
       proposal:x:@.mint
       vote:yes
 .catch
    set-value:x:@.e
       get-value:x:@.arguments/*/message
 execute-file:/modules/logos/tests/helpers/fails.hl
-   name:non-member vote
+   name:non-elder vote
    message:x:@.e
-   contains:Only voting members can vote
+   contains:Only elders can vote
 
 
-// A member votes only once.
+// An elder votes only once.
 .e
 try
    execute-file:/modules/logos/tests/helpers/vote.hl
       economy:x:@.founder/*/economy
+      elder:x:@.founder/*/public
       private:x:@.founder/*/private
-      member:x:@.founder/*/public
       proposal:x:@.mint
       vote:yes
 .catch
@@ -139,8 +139,8 @@ execute-file:/modules/logos/tests/helpers/fails.hl
 // Bob's yes makes a majority, and the supply grows by exactly the amount.
 execute-file:/modules/logos/tests/helpers/vote.hl
    economy:x:@.founder/*/economy
+   elder:x:@.bob/*/public
    private:x:@.bob/*/private
-   member:x:@.bob/*/public
    proposal:x:@.mint
    vote:yes
 .result
@@ -172,8 +172,8 @@ execute-file:/modules/logos/tests/helpers/equal.hl
 try
    execute-file:/modules/logos/tests/helpers/vote.hl
       economy:x:@.founder/*/economy
+      elder:x:@.founder/*/public
       private:x:@.founder/*/private
-      member:x:@.founder/*/public
       proposal:x:@.mint
       vote:no
 .catch
@@ -185,85 +185,85 @@ execute-file:/modules/logos/tests/helpers/fails.hl
    contains:Proposal is executed
 
 
-// A membership change invalidates every other pending proposal.
+// An eldership change invalidates every other pending proposal.
 execute-file:/modules/logos/tests/helpers/propose.hl
    economy:x:@.founder/*/economy
+   elders_version:2
    private:x:@.carol/*/private
    proposer:x:@.carol/*/public
    type:mint
    recipient:x:@.carol/*/public
    amount:5
-   membership_version:2
    nonce:gov-test-nonce-0004
 .stale:x:@execute-file/*/id
 unwrap:x:-
 execute-file:/modules/logos/tests/helpers/propose.hl
    economy:x:@.founder/*/economy
+   elder:x:@.carol/*/public
+   elders_version:2
    private:x:@.carol/*/private
    proposer:x:@.carol/*/public
-   type:member.add
-   member:x:@.carol/*/public
-   membership_version:2
+   type:elder.add
    nonce:gov-test-nonce-0005
 .proposal:x:@execute-file/*/id
 unwrap:x:-
 execute-file:/modules/logos/tests/helpers/vote.hl
    economy:x:@.founder/*/economy
+   elder:x:@.founder/*/public
    private:x:@.founder/*/private
-   member:x:@.founder/*/public
    proposal:x:@.proposal
    vote:yes
 execute-file:/modules/logos/tests/helpers/vote.hl
    economy:x:@.founder/*/economy
+   elder:x:@.bob/*/public
    private:x:@.bob/*/private
-   member:x:@.bob/*/public
    proposal:x:@.proposal
    vote:yes
 .e
 try
    execute-file:/modules/logos/tests/helpers/vote.hl
       economy:x:@.founder/*/economy
+      elder:x:@.founder/*/public
       private:x:@.founder/*/private
-      member:x:@.founder/*/public
       proposal:x:@.stale
       vote:yes
 .catch
    set-value:x:@.e
       get-value:x:@.arguments/*/message
 execute-file:/modules/logos/tests/helpers/fails.hl
-   name:membership change invalidates pending proposals
+   name:eldership change invalidates pending proposals
    message:x:@.e
    contains:Proposal is invalid
 
 
-// Removing a member keeps their tokens. Three members, so two votes are needed.
+// Removing an elder keeps their tokens. Three elders, so two votes are needed.
 execute-file:/modules/logos/tests/helpers/propose.hl
    economy:x:@.founder/*/economy
+   elder:x:@.bob/*/public
+   elders_version:3
    private:x:@.founder/*/private
    proposer:x:@.founder/*/public
-   type:member.remove
-   member:x:@.bob/*/public
-   membership_version:3
+   type:elder.remove
    nonce:gov-test-nonce-0006
 .proposal:x:@execute-file/*/id
 unwrap:x:-
 execute-file:/modules/logos/tests/helpers/vote.hl
    economy:x:@.founder/*/economy
+   elder:x:@.founder/*/public
    private:x:@.founder/*/private
-   member:x:@.founder/*/public
    proposal:x:@.proposal
    vote:yes
 execute-file:/modules/logos/tests/helpers/vote.hl
    economy:x:@.founder/*/economy
+   elder:x:@.carol/*/public
    private:x:@.carol/*/private
-   member:x:@.carol/*/public
    proposal:x:@.proposal
    vote:yes
 .result
 add:x:@.result
    get-nodes:x:@execute-file/*
 execute-file:/modules/logos/tests/helpers/equal.hl
-   name:member removed
+   name:elder removed
    expected:executed
    actual:x:@.result/*/status
 .balance
@@ -271,27 +271,27 @@ set-value:x:@.balance
    execute-file:/modules/logos/tests/helpers/balance.hl
       key:x:@.bob/*/public
 execute-file:/modules/logos/tests/helpers/equal.hl
-   name:removed member keeps tokens
+   name:removed elder keeps tokens
    expected:50
    actual:x:@.balance
 
 
-// A proposal that can no longer reach a majority is rejected. Two members remain.
+// A proposal that can no longer reach a majority is rejected. Two elders remain.
 execute-file:/modules/logos/tests/helpers/propose.hl
    economy:x:@.founder/*/economy
+   elders_version:4
    private:x:@.carol/*/private
    proposer:x:@.carol/*/public
    type:mint
    recipient:x:@.carol/*/public
    amount:1000
-   membership_version:4
    nonce:gov-test-nonce-0007
 .proposal:x:@execute-file/*/id
 unwrap:x:-
 execute-file:/modules/logos/tests/helpers/vote.hl
    economy:x:@.founder/*/economy
+   elder:x:@.founder/*/public
    private:x:@.founder/*/private
-   member:x:@.founder/*/public
    proposal:x:@.proposal
    vote:no
 .result
@@ -303,57 +303,57 @@ execute-file:/modules/logos/tests/helpers/equal.hl
    actual:x:@.result/*/status
 
 
-// Remove Carol, then the founder, as the final member, cannot be removed.
+// Remove Carol, then the founder, as the final elder, cannot be removed.
 execute-file:/modules/logos/tests/helpers/propose.hl
    economy:x:@.founder/*/economy
+   elder:x:@.carol/*/public
+   elders_version:4
    private:x:@.founder/*/private
    proposer:x:@.founder/*/public
-   type:member.remove
-   member:x:@.carol/*/public
-   membership_version:4
+   type:elder.remove
    nonce:gov-test-nonce-0008
 .proposal:x:@execute-file/*/id
 unwrap:x:-
 execute-file:/modules/logos/tests/helpers/vote.hl
    economy:x:@.founder/*/economy
+   elder:x:@.founder/*/public
    private:x:@.founder/*/private
-   member:x:@.founder/*/public
    proposal:x:@.proposal
    vote:yes
 execute-file:/modules/logos/tests/helpers/vote.hl
    economy:x:@.founder/*/economy
+   elder:x:@.carol/*/public
    private:x:@.carol/*/private
-   member:x:@.carol/*/public
    proposal:x:@.proposal
    vote:yes
 .e
 try
    execute-file:/modules/logos/tests/helpers/propose.hl
       economy:x:@.founder/*/economy
+      elder:x:@.founder/*/public
+      elders_version:5
       private:x:@.founder/*/private
       proposer:x:@.founder/*/public
-      type:member.remove
-      member:x:@.founder/*/public
-      membership_version:5
+      type:elder.remove
       nonce:gov-test-nonce-0009
 .catch
    set-value:x:@.e
       get-value:x:@.arguments/*/message
 execute-file:/modules/logos/tests/helpers/fails.hl
-   name:final member cannot be removed
+   name:final elder cannot be removed
    message:x:@.e
-   contains:final voting member
+   contains:final elder
 
 
 // Minting past the largest supported supply fails, and records nothing.
 execute-file:/modules/logos/tests/helpers/propose.hl
    economy:x:@.founder/*/economy
+   elders_version:5
    private:x:@.founder/*/private
    proposer:x:@.founder/*/public
    type:mint
    recipient:x:@.founder/*/public
    amount:9223372036854775807
-   membership_version:5
    nonce:gov-test-nonce-0010
 .proposal:x:@execute-file/*/id
 unwrap:x:-
@@ -361,8 +361,8 @@ unwrap:x:-
 try
    execute-file:/modules/logos/tests/helpers/vote.hl
       economy:x:@.founder/*/economy
+      elder:x:@.founder/*/public
       private:x:@.founder/*/private
-      member:x:@.founder/*/public
       proposal:x:@.proposal
       vote:yes
 .catch

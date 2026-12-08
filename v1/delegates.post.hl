@@ -1,10 +1,10 @@
 /*
- * Sets [member]'s delegated checkpoint key to [delegate], a key that can sign checkpoints and
- * squashes for the member and nothing else, or revokes it when [delegate] is left out. Signed
- * by the member's own key, with [nonce] one above the member's previous delegation. See SPEC.md 5.1.
+ * Sets [wallet]'s delegated checkpoint key to [delegate], a key that can sign checkpoints and
+ * squashes for the wallet and nothing else, or revokes it when [delegate] is left out. Signed
+ * by the wallet's own key, with [nonce] one above the wallet's previous delegation. See SPEC.md 5.1.
  */
 .arguments
-   member:string
+   wallet:string
    delegate:string
    nonce:string
    signature:string

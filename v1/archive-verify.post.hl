@@ -1,7 +1,7 @@
 /*
  * Verifies a history archive, as "archive" returns it, without changing this server: replays
  * and checks every entry in a scratch database, checks that the target checkpoint describes
- * exactly the result and is signed by a majority of the members at that point, and deletes the
+ * exactly the result and is signed by a majority of the elders at that point, and deletes the
  * scratch database again. Returns the [economy], [compacted_to] where the archive starts, the
  * target [checkpoint] and the [sequence] it ends at. Root only, because verifying a large
  * archive is expensive. See SPEC.md 6.1.

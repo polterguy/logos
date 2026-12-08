@@ -25,19 +25,19 @@ sqlite.connect:logos
    sqlite.read
       table:votes
       columns
-         member
+         elder
          vote
          signature
       where
          and
             proposal.eq:x:@.arguments/*/id
-      order:member
+      order:elder
       limit:-1
    .required
    set-value:x:@.required
       math.add
          math.divide
-            sqlite.scalar:select count(*) from members
+            sqlite.scalar:select count(*) from elders
             .:long:2
          .:long:1
    .result

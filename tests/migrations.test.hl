@@ -3,7 +3,7 @@
  * next epoch and freezes the old server, a restore makes the new server its home, and a squashed
  * backup keeps the migration so a restore can verify the epoch from genesis.
  *
- * Ledger built here: 0 genesis, 1 wallet, 2 member.add, 3 transfer, 4 server.migrate, then on the
+ * Ledger built here: 0 genesis, 1 wallet, 2 elder.add, 3 transfer, 4 server.migrate, then on the
  * new server 5 transfer, checkpoint at 5, squashed. Restores use "logos_test_restore" and
  * "logos_test_squashed".
  */
@@ -19,18 +19,18 @@ add:x:@.bob
    get-nodes:x:@execute-file/*
 execute-file:/modules/logos/tests/helpers/propose.hl
    economy:x:@.founder/*/economy
+   elder:x:@.bob/*/public
+   elders_version:1
    private:x:@.bob/*/private
    proposer:x:@.bob/*/public
-   type:member.add
-   member:x:@.bob/*/public
-   membership_version:1
+   type:elder.add
    nonce:migration-test-nonce-01
 .proposal:x:@execute-file/*/id
 unwrap:x:-
 execute-file:/modules/logos/tests/helpers/vote.hl
    economy:x:@.founder/*/economy
+   elder:x:@.founder/*/public
    private:x:@.founder/*/private
-   member:x:@.founder/*/public
    proposal:x:@.proposal
    vote:yes
 execute-file:/modules/logos/tests/helpers/transfer.hl
@@ -47,11 +47,11 @@ execute-file:/modules/logos/tests/helpers/transfer.hl
 try
    execute-file:/modules/logos/tests/helpers/propose.hl
       economy:x:@.founder/*/economy
+      elders_version:2
       private:x:@.bob/*/private
       proposer:x:@.bob/*/public
       type:server.migrate
       server:"ftp://new.example/logos"
-      membership_version:2
       nonce:migration-test-nonce-02
 .catch
    set-value:x:@.e
@@ -65,36 +65,36 @@ execute-file:/modules/logos/tests/helpers/fails.hl
 // A majority moves the economy; half does not.
 execute-file:/modules/logos/tests/helpers/propose.hl
    economy:x:@.founder/*/economy
+   elders_version:2
    private:x:@.bob/*/private
    proposer:x:@.bob/*/public
    type:mint
    recipient:x:@.bob/*/public
    amount:10
-   membership_version:2
    nonce:migration-test-nonce-03
 .mint:x:@execute-file/*/id
 unwrap:x:-
 execute-file:/modules/logos/tests/helpers/propose.hl
    economy:x:@.founder/*/economy
+   elders_version:2
    private:x:@.bob/*/private
    proposer:x:@.bob/*/public
    type:server.migrate
    server:"https://new.example/magic/modules/logos/v1"
-   membership_version:2
    nonce:migration-test-nonce-04
 .migrate:x:@execute-file/*/id
 unwrap:x:-
 execute-file:/modules/logos/tests/helpers/vote.hl
    economy:x:@.founder/*/economy
+   elder:x:@.founder/*/public
    private:x:@.founder/*/private
-   member:x:@.founder/*/public
    proposal:x:@.migrate
    vote:yes
 execute-file:/modules/logos/lib/writable.hl
 execute-file:/modules/logos/tests/helpers/vote.hl
    economy:x:@.founder/*/economy
+   elder:x:@.bob/*/public
    private:x:@.bob/*/private
-   member:x:@.bob/*/public
    proposal:x:@.migrate
    vote:yes
 .status:x:@execute-file/*/status
@@ -189,7 +189,7 @@ sqlite.connect:logos_test_restore
          key:x:@.founder/*/private
    execute-file:/modules/logos/lib/squash-sign.hl
       checkpoint:x:@.cp
-      member:x:@.founder/*/public
+      elder:x:@.founder/*/public
       signature:x:@.signature
    .signature
    set-value:x:@.signature
@@ -198,7 +198,7 @@ sqlite.connect:logos_test_restore
          key:x:@.bob/*/private
    execute-file:/modules/logos/lib/squash-sign.hl
       checkpoint:x:@.cp
-      member:x:@.bob/*/public
+      elder:x:@.bob/*/public
       signature:x:@.signature
    .kept
    set-value:x:@.kept
@@ -209,7 +209,7 @@ sqlite.connect:logos_test_restore
       get-nodes:x:@execute-file/*
 execute-file:/modules/logos/tests/helpers/equal.hl
    name:kept entries
-   expected:"0:genesis,2:member.add,4:server.migrate"
+   expected:"0:genesis,2:elder.add,4:server.migrate"
    actual:x:@sqlite.connect/*/.kept
 .squashed
 add:x:@.squashed
