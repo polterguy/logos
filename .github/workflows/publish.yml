@@ -6,18 +6,18 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v7
       - name: Remove Git related files files  
         run: rm -rf .git && rm -rf .github && rm -rf .vscode && rm -rf .gitignore
       - name: Archive
         if: success()
-        uses: vimtor/action-zip@v1
+        uses: vimtor/action-zip@v1.3
         with:
           files: ./
           dest: ${{ github.event.repository.name }}.zip
       - name: Publish
         if: success()
-        uses: fjogeleit/http-request-action@v1.14.0
+        uses: fjogeleit/http-request-action@v2
         with:
           url: 'https://ainiro.io/magic/system/file-system/file'
           method: 'PUT'
@@ -30,7 +30,7 @@ jobs:
           files: '{"file": "./${{ github.event.repository.name }}.zip"}'
       - name: Uploading description
         if: success()
-        uses: fjogeleit/http-request-action@v1.14.0
+        uses: fjogeleit/http-request-action@v2
         with:
           url: 'https://ainiro.io/magic/system/file-system/file'
           method: 'PUT'
@@ -43,7 +43,7 @@ jobs:
           files: '{"file": "./README.md"}'
       - name: Renaming description file
         if: success()
-        uses: fjogeleit/http-request-action@v1.14.0
+        uses: fjogeleit/http-request-action@v2
         with:
           url: 'https://ainiro.io/magic/system/file-system/rename'
           method: 'POST'
