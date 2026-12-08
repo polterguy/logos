@@ -35,7 +35,7 @@ money.
 - **Infrastructure, not an app.** LOGOS ships the server and a precise protocol. Anybody can
   build a wallet, a point-of-sale app or a bookkeeping integration on top of it.
 
-## What is in 0.6
+## What is in 1.0
 
 Everything the protocol specifies is implemented and tested:
 
