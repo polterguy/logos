@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>LOGOS: Democratic Monetary Sovereignty Without Global Consensus</title>
+<style>
+  @page { size: A4; margin: 22mm 20mm 22mm 20mm; }
+  html { font-family: "Charter", "Georgia", "Times New Roman", serif; font-size: 10.5pt; line-height: 1.5; color: #111; }
+  body { margin: 0; }
+  h1 { font-size: 21pt; line-height: 1.2; margin: 0 0 6pt; text-align: center; font-weight: 700; }
+  .subtitle { text-align: center; font-size: 11.5pt; font-style: italic; margin: 0 0 14pt; color: #333; }
+  .author { text-align: center; font-size: 11pt; margin: 0; }
+  .meta { text-align: center; font-size: 9.5pt; color: #444; margin: 4pt 0 18pt; }
+  .abstract { margin: 0 8mm 16pt; padding: 10pt 12pt; border-top: 1px solid #999; border-bottom: 1px solid #999; font-size: 10pt; }
+  .abstract h2 { font-size: 10.5pt; text-transform: uppercase; letter-spacing: 0.08em; margin: 0 0 6pt; text-align: center; }
+  .keywords { font-size: 9.5pt; margin-top: 8pt; }
+  h2 { font-size: 13pt; margin: 18pt 0 6pt; break-after: avoid; }
+  h3 { font-size: 11pt; margin: 12pt 0 4pt; break-after: avoid; font-style: italic; font-weight: 600; }
+  p { margin: 0 0 7pt; text-align: justify; hyphens: auto; }
+  ul, ol { margin: 0 0 7pt; padding-left: 18pt; }
+  li { margin-bottom: 2pt; }
+  code { font-family: "Menlo", "Consolas", monospace; font-size: 8.8pt; }
+  pre { font-family: "Menlo", "Consolas", monospace; font-size: 8.3pt; background: #f4f4f4; padding: 6pt 8pt; border-radius: 3pt; white-space: pre-wrap; word-break: break-all; break-inside: avoid; margin: 0 0 8pt; }
+  table { border-collapse: collapse; margin: 6pt auto 10pt; font-size: 9.5pt; break-inside: avoid; }
+  th, td { border-top: 1px solid #999; border-bottom: 1px solid #999; padding: 3pt 8pt; text-align: left; vertical-align: top; }
+  th { background: #eee; }
+  figure { margin: 10pt 0 12pt; break-inside: avoid; text-align: center; }
+  figcaption { font-size: 9pt; color: #333; margin-top: 4pt; text-align: center; }
+  .eq { text-align: center; margin: 6pt 0 8pt; font-style: italic; }
+  .refs { font-size: 9pt; }
+  .refs li { margin-bottom: 4pt; text-align: left; }
+  .note { font-size: 9.5pt; color: #333; }
+  a { color: #123d7a; text-decoration: none; }
+</style>
+</head>
+<body>
+
+<h1>LOGOS: Democratic Monetary Sovereignty Without Global Consensus</h1>
+<p class="subtitle">A federated protocol for independently governed currencies, with trust-minimised exchange between them</p>
+<p class="author">Thomas Hansen</p>
+<p class="meta">Creator of Hyperlambda and LOGOS &middot; December 2026 &middot; Describes LOGOS protocol version 1, module version 1.2.0<br>Preprint &middot; <a href="https://doi.org/10.5281/zenodo.25015694">doi:10.5281/zenodo.25015694</a> &middot; CC BY 4.0</p>
+
+<div class="abstract">
+<h2>Abstract</h2>
+<p>Public blockchains decentralise two different things at once: the authority to create and govern money, and the processing of every individual payment. The second requires global consensus among mutually distrusting parties, which is expensive in energy, latency and complexity. This paper argues that the first can be decentralised without the second. LOGOS is an open protocol in which any community can create its own currency, run by a single, replaceable server per economy. The server orders operations but holds no private keys, so it cannot spend, mint or change governance. Spending requires the owner's signature, monetary issuance requires the signatures of a strict majority of the economy's elders, each with one vote regardless of wealth, and the infrastructure can be replaced by a majority-signed migration. Every operation is recorded in a hash-chained ledger that anybody can replay and verify, majority-signed checkpoints allow history to be compacted without losing the ability to prove the current state, and verifiable backups and replicas let an economy outlive its server. Independent economies exchange currencies peer to peer with hashed timelocks, where each half of a trade signs a reference to the other, so the exchange rate of every completed trade is published by two independent servers. We describe the architecture, state its trust model and limitations precisely, relate it to prior work on cryptocurrencies, atomic swaps and complementary currencies, and propose falsifiable hypotheses about its economic behaviour. An open-source implementation, a protocol specification and independently produced test vectors are available.</p>
+<p class="keywords"><b>Keywords:</b> complementary currency, community currency, monetary governance, digital signatures, hash chains, atomic swaps, hashed timelock, federated systems, monetary sovereignty</p>
+</div>
+
+<h2>1. Introduction</h2>
+<p>For most of history, creating a currency has been the privilege of rulers, states, central banks and, more recently, commercial banks [29]. Communities that wanted money of their own, from the Wörgl experiment of 1932 [28] to local exchange trading systems, time banks and the Swiss WIR, have had to rely on paper, spreadsheets or a trusted administrator, and have rarely been able to trade their currency with anybody else [9, 10, 11, 12].</p>
+<p>Bitcoin showed that money can exist without a trusted issuer [1], completing a line of work on digital cash that runs from Chaum's blind signatures [23] through Back's hashcash [24], Dai's b-money [25] and Szabo's bit gold [26], and Ethereum generalised it to programmable contracts [27]. Bitcoin did so by making every participant agree on every payment, through proof of work. That solves a hard problem, double spending among strangers with no trusted party, at a high cost: the network's energy use is comparable to that of medium-sized countries [17], its throughput is limited, and its monetary policy is fixed in code that no community can change for itself.</p>
+<p>LOGOS starts from a different observation. The authority to create and govern money, and the processing of individual payments, are separable. A village, a cooperative or an open-source project does not need the whole world to agree on its payments. It needs three guarantees: that nobody can spend a member's money without the member's consent, that nobody can create money without the community's consent, and that whoever runs the infrastructure cannot hold the community hostage. LOGOS provides these guarantees with ordinary digital signatures, a hash-chained ledger and majority voting, on a single inexpensive server per economy, with no mining and no global consensus.</p>
+<p>The thesis of this paper is that <i>monetary sovereignty can be democratised without global consensus</i>: issuance and governance can be distributed among the members of each economy, while each economy's payments are ordered by one replaceable server whose misbehaviour is detectable and whose role can be revoked.</p>
+
+<h2>2. Separation of economic authority</h2>
+<p>LOGOS separates four forms of economic authority that conventional monetary systems tend to concentrate in the same institutions (Table 1).</p>
+<table>
+<tr><th>Authority</th><th>Held by</th><th>Enforced by</th></tr>
+<tr><td>Spending a balance</td><td>The owner of the wallet's private key</td><td>An ECDSA signature over every transfer</td></tr>
+<tr><td>Issuing new money</td><td>A strict majority of the elders</td><td>The yes votes, each a signature, recorded in the ledger</td></tr>
+<tr><td>Operating the infrastructure</td><td>A replaceable server administrator</td><td>Majority-signed migration; verifiable backups and replicas</td></tr>
+<tr><td>Valuing the currency</td><td>Voluntary exchange between participants</td><td>Peer-to-peer exchange; no price set by any server</td></tr>
+</table>
+<p class="note" style="text-align:center">Table 1. The four forms of economic authority in LOGOS.</p>
+<p>No party holds all four. The server administrator in particular holds none of the first two: the server never possesses a private key, so it cannot produce a valid signature for any wallet or any elder. Wealth and governance are separated as well: an elder has exactly one vote regardless of balance, and becoming an elder requires the approval of a majority of the existing elders.</p>
+
+<h2>3. Protocol</h2>
+<h3>3.1 Keys, signatures and canonical payloads</h3>
+<p>LOGOS relies on public-key cryptography [30] over elliptic curves [31, 32]. Keys are ECDSA [33] P-256 keys [14], identified by the base64 encoding of their DER SubjectPublicKeyInfo. Signatures are ECDSA with SHA-256 [15], DER encoded, which is the default output of the native key stores of the major mobile and desktop platforms. A wallet is identified by its public key, and keys are generated on, and never leave, the member's own device.</p>
+<p>Every signed structure is a flat JSON object whose values are all strings drawn from a restricted alphabet, with keys sorted in byte order and no whitespace. Under these restrictions no character ever needs escaping, so the serialisation coincides with the JSON Canonicalization Scheme [13] and any JSON library produces identical bytes. The server never accepts a payload string from a client: it validates the individual fields, rebuilds the canonical payload, and verifies the signature over the bytes it built. Every payload carries its operation <code>type</code> and, except for genesis, its <code>economy</code>, so a signature can never be replayed as a different operation or in a different economy.</p>
+
+<h3>3.2 Economies and genesis</h3>
+<p>An economy begins with a <i>genesis</i> payload signed by its founder. It names the currency, its precision, its initial supply, the founder's key, a unique nonce, and the API address of the economy's home server:</p>
+<pre>{"currency":"Village Coin","founder":"&lt;key&gt;","initial_supply":"100000000","name":"Village Economy",
+ "nonce":"&lt;unique&gt;","precision":"2","server":"https://example.com/magic/modules/logos/v1",
+ "symbol":"VIL","type":"genesis","version":"1"}</pre>
+<p>The <i>economy id</i> is the SHA-256 of this canonical payload. Two different economies cannot share an id without a collision in SHA-256. Because the founder signs the home server, the id also commits to where the economy lives. A copy of the economy on another server, which anybody can create from its public ledger, carries the same id but names the original home, which lets clients tell the authoritative instance from a copy (Section 5.4).</p>
+
+<h3>3.3 Wallets and transfers</h3>
+<p>A wallet is registered with a self-signed <code>wallet.create</code>, which proves possession of the key. A transfer is signed by its sender and carries a nonce that must be exactly one greater than the sender's previous one, which makes every transfer valid exactly once. Amounts are integers in the currency's smallest unit, and the total supply can never exceed 2<sup>63</sup> &minus; 1, so no balance can overflow a signed 64-bit integer.</p>
+
+<h3>3.4 Governance and issuance</h3>
+<p>Any wallet may propose a <code>mint</code>, the admission or removal of an elder, or the migration of the economy to a new server. A proposal's authority comes only from votes. With <i>n</i> elders, a proposal executes when it has</p>
+<p class="eq">yes &ge; &lfloor;n / 2&rfloor; + 1</p>
+<p>signed yes votes, strictly more than half, and is rejected as soon as that number is unreachable. Every proposal references the current <i>elders version</i>, and a change of eldership invalidates every pending proposal, so no proposal can be approved by an eldership other than the one it was made under. An executed proposal is appended to the ledger with its yes votes as its signatures, so anybody can verify, from the ledger alone, that every token in existence was created either at genesis or by a majority of the elders of the time.</p>
+
+<h3>3.5 The ledger and the state</h3>
+<p>Every accepted operation becomes a ledger entry. The entry's hash commits to the economy, the operation id (the SHA-256 of its payload), the previous entry's hash, its sequence number and the hash of its signatures:</p>
+<pre>hash = sha256(canonical({economy, operation, previous, sequence, signatures: sha256(signatures)}))</pre>
+<p>This is a hash chain in the sense of Haber and Stornetta [7]: changing, removing or reordering any entry changes every later hash. The <i>state</i> of an economy, its balances, nonces, elders, supply, epoch, outstanding locks and ledger head, has a canonical JSON form, and its SHA-256 is the <i>state hash</i>. Two parties who accepted the same ledger compute the same state hash, whatever history they kept. A ledger is, in Kocherlakota's sense, the economy's memory [16]; LOGOS makes that memory verifiable by anybody.</p>
+
+<h2>4. Durability</h2>
+<h3>4.1 Checkpoints and compaction</h3>
+<p>A <i>checkpoint</i> is a statement of the state hash and ledger hash at a sequence, signed by strictly more than half of the elders of that point in the ledger. Elders sign only after computing the same hashes themselves, and may delegate this signing to a separate, revocable key that can sign nothing else. Checkpoints form a chain. Once a checkpoint is ratified, a majority of the current elders can authorise a <i>squash</i>, which deletes the transfers and wallet registrations it covers from the server. Genesis and every executed proposal are kept forever, so the eldership, the epoch and the supply remain authenticated from genesis. Before a squash, anybody can download a self-verifying <i>archive</i> of the history it removes. History retention thus becomes a choice of each participant, rather than an obligation of every participant forever.</p>
+
+<h3>4.2 Backups, replicas and migration</h3>
+<p>A <i>backup</i> contains no secrets, because the server has none. A restore trusts nothing in it: it replays every entry through the same code that processes client requests, verifies every signature and every rule, and compares the resulting state hash with the backup's. A <i>replica</i> is a second server that restores a backup and then follows the source's ledger, verifying each new entry. A <i>migration</i> is a proposal like any other: once a majority of elders approves a new server, the old server rejects every write and names its successor, the economy's <i>epoch</i> increases, and the new server restores the old one's backup. The infrastructure is therefore replaceable without the cooperation of its current operator, provided a backup or replica exists.</p>
+
+<h2>5. Exchange between economies</h2>
+<p>Independent currencies are only useful at scale if they can be exchanged for one another. Historically, wherever two currencies meet, an intermediary sets up between them, holds both, and takes a spread. LOGOS removes the need for that intermediary with hashed timelocks, the technique behind cross-chain atomic swaps [3, 4, 5] and payment channels [2], adapted to independently operated servers.</p>
+
+<h3>5.1 Locks, claims and refunds</h3>
+<p>An <code>exchange.lock</code> is a transfer that stops halfway. It is signed by its sender, uses the sender's transfer nonce, and names a recipient, an amount, a <i>hashlock</i> and an expiry. The amount leaves the sender's balance and is held by the lock, which is part of the economy's state, so the supply is unchanged. A lock ends in one of two ways:</p>
+<ul>
+<li>an <code>exchange.claim</code> pays the recipient, given the <i>secret</i> whose SHA-256 is the hashlock, before the expiry;</li>
+<li>an <code>exchange.refund</code> pays the sender back, at or after the expiry.</li>
+</ul>
+<p>Neither needs a signature, because the lock already fixes who is paid; anybody, including an automated relay, can submit them. The server records the time at which it accepts each claim or refund in the operation's payload, so the ledger commits to it, and replaying a ledger never depends on the current time.</p>
+
+<h3>5.2 The exchange</h3>
+<p>Alice holds ALPHA and wants BETA; Bob holds BETA and wants ALPHA. The two economies run on unrelated servers (Figure 1).</p>
+<figure>
+<svg width="560" height="250" viewBox="0 0 560 250" xmlns="http://www.w3.org/2000/svg" font-family="Georgia, serif" font-size="11">
+  <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#222"/></marker></defs>
+  <rect x="20" y="10" width="110" height="28" rx="4" fill="#eef2f8" stroke="#345"/><text x="75" y="29" text-anchor="middle">Alice</text>
+  <rect x="160" y="10" width="110" height="28" rx="4" fill="#f8f1e4" stroke="#543"/><text x="215" y="29" text-anchor="middle">ALPHA server</text>
+  <rect x="300" y="10" width="110" height="28" rx="4" fill="#eaf5ea" stroke="#353"/><text x="355" y="29" text-anchor="middle">BETA server</text>
+  <rect x="440" y="10" width="110" height="28" rx="4" fill="#eef2f8" stroke="#345"/><text x="495" y="29" text-anchor="middle">Bob</text>
+  <g stroke="#999" stroke-dasharray="3,3"><line x1="75" y1="38" x2="75" y2="240"/><line x1="215" y1="38" x2="215" y2="240"/><line x1="355" y1="38" x2="355" y2="240"/><line x1="495" y1="38" x2="495" y2="240"/></g>
+  <g stroke="#222" fill="none" marker-end="url(#a)">
+    <line x1="75" y1="70" x2="213" y2="70"/>
+    <line x1="495" y1="110" x2="217" y2="110"/>
+    <line x1="495" y1="140" x2="357" y2="140"/>
+    <line x1="75" y1="180" x2="353" y2="180"/>
+    <line x1="495" y1="220" x2="217" y2="220"/>
+  </g>
+  <text x="80" y="64">1. lock 100 ALPHA for Bob, H(s), T1</text>
+  <text x="300" y="104" text-anchor="middle">2a. read and verify Alice's lock</text>
+  <text x="490" y="134" text-anchor="end">2b. lock 500 BETA for Alice, H(s), T2 &lt; T1</text>
+  <text x="80" y="174">3. claim 500 BETA, revealing s</text>
+  <text x="300" y="214" text-anchor="middle">4. claim 100 ALPHA for Bob with s</text>
+</svg>
+<figcaption>Figure 1. A peer-to-peer exchange between two independent economies under one hashlock H(s).</figcaption>
+</figure>
+<ol>
+<li>Alice generates a 32-byte random secret <i>s</i> and locks ALPHA for Bob under H(<i>s</i>), expiring at T1.</li>
+<li>Bob reads Alice's lock from ALPHA's server, checks it, and locks BETA for Alice under the same hashlock, expiring at T2, sufficiently earlier than T1.</li>
+<li>Alice checks Bob's lock and claims it on BETA. The claim publishes <i>s</i>.</li>
+<li>Anybody reads <i>s</i> from BETA and claims Alice's lock for Bob before T1.</li>
+</ol>
+<p>If Bob never locks, Alice is refunded after T1. If Alice never claims, both are refunded. Neither server contacts the other, and no party other than Alice and Bob ever holds either currency. Expiries are bounded to 24 hours, which limits how long tokens can be tied up by a counterparty who walks away.</p>
+
+<h3>5.3 Linked halves and transparency</h3>
+<p>Every lock additionally signs a reference to the other half of its exchange: the other economy's id (<code>counter_economy</code>), its home server (<code>counter_server</code>), and the amount expected there (<code>counter_amount</code>). These fields are required. The server validates their format and publishes them but never follows them. A client locking second must check that the first lock's counter fields name its own economy, server and amount, and must sign the mirror image in its own lock.</p>
+<p>The consequence is that every completed exchange can be reconstructed from either side, and its rate is signed by both parties and published by two independent servers. Markets in which intermediaries profit from information asymmetry, knowing the rate while their customers do not, lose that asymmetry. LOGOS cannot forbid arbitrage, nor should it; it makes every trade's rate public evidence, from which clients and independent indexers, never servers, compute rates, spreads and volumes. A pair proves a trade occurred, not that its rate was a market price: a single actor can trade with itself at an arbitrary rate. Rate estimates should therefore use robust statistics such as medians, and weight by the number of distinct wallets. Each server also publishes unsigned activity statistics, transfers, active wallets, claims and refunds over recent windows, as a cheap signal of whether a counterparty economy is in actual use.</p>
+
+<h3>5.4 Authoritative instances</h3>
+<p>Because ledgers are public and replicas are a feature, anybody can run a copy of an economy with its id. Without further information, a dishonest party could lock tokens on a copy that it already spent on the authoritative server, and a counterparty checking only the economy id would accept the lock. LOGOS prevents this with the signed home server of Section 3.2: an economy's home is the server named by its latest majority-approved migration, or by its genesis if it never migrated, and clients accept locks only from that server. The home follows from signed data alone.</p>
+
+<h2>6. Trust model and limitations</h2>
+<p>LOGOS does not attempt Byzantine fault tolerance [8] among many servers, and so sidesteps the fundamental limits of agreement among asynchronous parties [34]. Each economy trusts its server for ordering and availability, and the protocol limits what that trust can cost:</p>
+<ul>
+<li><b>The server cannot forge.</b> It holds no keys, so it cannot spend, mint or change eldership. Every such change carries signatures that anybody can verify.</li>
+<li><b>The server can censor and delay.</b> It can refuse or postpone operations, and it can show different valid histories to different clients, the fork attack studied by Mazières and Shasha [35]. Clients that keep the ledger and state hashes they accepted detect a rewritten history; checkpoints and replicas make divergence visible, in the spirit of tamper-evident logs [36] and Certificate Transparency [37].</li>
+<li><b>The server keeps time.</b> Lock expiries and the time recorded in a claim or refund are the server's word. A dishonest server can claim or refund at the wrong time.</li>
+<li><b>Exchange adds trust on both sides.</b> The server where the first claim happens sees the secret first and can delay that claim while the secret is used on the other economy; the first claimant should claim early. A party can lock and then abandon an exchange, tying up the counterparty's tokens until expiry. If one lock is claimed and the other expires, the exchange is settled on one side only; the protocol never reverses a claim.</li>
+<li><b>Delegated checkpoint keys are as sensitive as main keys</b> for anybody restoring from a backup: a majority of delegate keys can sign a checkpoint that a restore accepts.</li>
+</ul>
+<p>These assumptions suit communities that broadly trust the operator of their own server and want recourse if that trust is broken, which is the situation of most complementary currencies today. They do not suit settings in which the server operator is an adversary from the start. LOGOS makes no Bitcoin-style settlement guarantees, and does not claim to.</p>
+
+<h2>7. Related work</h2>
+<p><b>Digital cash and cryptocurrencies.</b> Chaum's electronic cash [23] protected payers' privacy but relied on a central issuing bank; b-money [25] and bit gold [26] proposed decentralised issuance through computational puzzles, building on hashcash [24]. Bitcoin [1] and its successors, Ethereum [27] among them, decentralise payment processing through global consensus. LOGOS decentralises issuance and governance instead, and keeps payment processing local and cheap. Hashed timelocks were introduced for cross-chain swaps [3] and payment channels [2], formalised for multi-party swaps by Herlihy [4], and specified for Bitcoin in BIP 199 [5]. LOGOS applies them between independently operated servers rather than blockchains, and adds signed counter references so that both halves of an exchange are linked publicly.</p>
+<p><b>Complementary currencies.</b> Local exchange trading systems, time banks [12], the WIR Bank [11] and the wider family of community currencies [9, 10] show sustained demand for money governed by its users, and also their recurring weaknesses: dependence on a trusted administrator, poor interoperability, and limited auditability. LOGOS addresses each of these with signatures, verifiable ledgers, replaceable servers and native exchange. Gesell's argument that money should circulate rather than be hoarded [18] informs the issuance philosophy discussed in Section 8, and Hayek's case for competing private currencies [19] anticipates a world of many monies, though LOGOS assigns issuance to democratic majorities rather than to firms.</p>
+<p><b>Commons governance.</b> Ostrom's design principles for long-enduring commons [20], in particular that those affected by rules participate in making them, and that monitors are accountable to the users, describe the governance LOGOS encodes: elders make issuance decisions, and every decision is auditable by every member.</p>
+
+<h2>8. Economic discussion</h2>
+<h3>8.1 Issuance as collective financing</h3>
+<p>A LOGOS economy can finance a public good by creating money for whoever produces it: a contractor who repairs a road is paid in new tokens approved by a majority of elders. Nobody's balance is reduced, and no debt is incurred, but every existing holder's share of the supply falls. Issuance therefore functions as a transparent, democratically approved tax on holdings, whose proceeds are spent on what the community values. If issuance outpaces the economy's real output and demand for its currency, the purchasing power of each token falls, which creates an incentive to spend and invest rather than hoard, in the spirit of Gesell's demurrage [18].</p>
+<h3>8.2 Issuance as a defence against extraction</h3>
+<p>Because issuance is a governance decision, an economy whose members believe outside traders are extracting value without contributing has a response available that requires no new protocol mechanism: it can issue new tokens to its own members, for example in equal shares. Such a distribution dilutes every holder, including outsiders who hold the currency or have it locked in unclaimed exchanges, while compensating members. We present this as a hypothesis rather than a recommendation. It may deter extractive trading; it may equally damage confidence in the currency and its exchange rate. The linked, public exchange record of Section 5.3 at least ensures such decisions can be based on evidence rather than suspicion, and clients are advised not to lock against an economy with a mint proposal pending.</p>
+<h3>8.3 Energy and cost</h3>
+<p>A LOGOS economy runs on one ordinary server, a few signature verifications per operation and a SQLite database. No proof of work, staking or global gossip is involved. The marginal energy cost of a payment is that of a web request, many orders of magnitude below that of proof-of-work settlement [17].</p>
+
+<h2>9. Falsifiable hypotheses</h2>
+<p>The architecture leads to hypotheses that can be tested by deploying LOGOS economies and observing them.</p>
+<ol>
+<li><b>Governance separation.</b> In LOGOS economies, the correlation between an individual's balance and their influence over issuance will be lower than in economies where issuance follows holdings, as in proof-of-stake systems.</li>
+<li><b>Survivability.</b> Economies with at least one replica and regular checkpoints will survive the loss or misconduct of their server operator substantially more often than administrator-run community currencies of comparable size.</li>
+<li><b>Transparency and spreads.</b> Between pairs of LOGOS economies, the dispersion of exchange rates across trades will be lower, and will converge faster after a shock, than between comparable currencies exchanged through private intermediaries, because every trade's rate is public.</li>
+<li><b>Circulation.</b> Economies with steady, moderate issuance to members will show higher velocity of circulation than economies with fixed supply, other things being equal.</li>
+<li><b>Interoperability.</b> Native exchange will increase the trade volume of community currencies with their neighbours relative to community currencies without an exchange mechanism.</li>
+</ol>
+
+<h2>10. Implementation</h2>
+<p>The reference server is written entirely in Hyperlambda and runs on Magic Cloud. It implements every operation described here, exposes a REST API, and stores each economy in a SQLite database. The protocol specification, which uses the requirement levels of RFC 2119 [6], is written independently of the implementation, so that clients and alternative servers can be built in any language. The test suite replays test vectors produced outside the implementation with OpenSSL, so that client authors can verify their payloads, hashes and signatures byte for byte. The source code, specification, design decisions and test vectors are open source under the MIT licence [21]. Each economy is one more independently governed node of the kind described in [22], exchanging value with others without surrendering its own authority.</p>
+
+<h2>11. Conclusion</h2>
+<p>LOGOS shows that the decentralisation of money does not require the decentralisation of every payment. By assigning spending to keys, issuance to democratic majorities, infrastructure to replaceable servers and valuation to voluntary exchange, it lets any community run its own currency on inexpensive hardware, with a ledger anybody can verify and a server nobody needs to fear. Peer-to-peer exchange with publicly linked halves lets those currencies trade with one another without intermediaries holding the money, and makes the rate of every trade public. Whether a world of a billion small, democratically governed economies would be more resilient, fairer or more prosperous than a world of a few large ones is an empirical question. LOGOS is offered as the infrastructure with which to find out.</p>
+<p><i>Think globally. Shop locally. Trade voluntarily.</i></p>
+
+<h2>Acknowledgements</h2>
+<p>This paper was written with help from ChatGPT (OpenAI) and Claude (Anthropic). Claude also helped implement and test the reference server.</p>
+
+<h2>References</h2>
+<ol class="refs">
+<li>S. Nakamoto, "Bitcoin: A Peer-to-Peer Electronic Cash System", 2008. <a href="https://bitcoin.org/bitcoin.pdf">bitcoin.org/bitcoin.pdf</a></li>
+<li>J. Poon and T. Dryja, "The Bitcoin Lightning Network: Scalable Off-Chain Instant Payments", 2016. <a href="https://lightning.network/lightning-network-paper.pdf">lightning.network/lightning-network-paper.pdf</a></li>
+<li>T. Nolan, "Alt chains and atomic transfers", Bitcointalk forum, 2013. <a href="https://bitcointalk.org/index.php?topic=193281.0">bitcointalk.org/index.php?topic=193281.0</a></li>
+<li>M. Herlihy, "Atomic Cross-Chain Swaps", <i>Proceedings of the 2018 ACM Symposium on Principles of Distributed Computing (PODC)</i>, 2018. <a href="https://doi.org/10.1145/3212734.3212736">doi:10.1145/3212734.3212736</a></li>
+<li>S. Bowe and D. Hopwood, "Hashed Time-Locked Contract transactions", Bitcoin Improvement Proposal 199, 2017. <a href="https://github.com/bitcoin/bips/blob/master/bip-0199.mediawiki">github.com/bitcoin/bips/blob/master/bip-0199.mediawiki</a></li>
+<li>S. Bradner, "Key words for use in RFCs to Indicate Requirement Levels", RFC 2119, 1997. <a href="https://doi.org/10.17487/RFC2119">doi:10.17487/RFC2119</a></li>
+<li>S. Haber and W. S. Stornetta, "How to time-stamp a digital document", <i>Journal of Cryptology</i> 3(2), 99–111, 1991. <a href="https://doi.org/10.1007/BF00196791">doi:10.1007/BF00196791</a></li>
+<li>L. Lamport, R. Shostak and M. Pease, "The Byzantine Generals Problem", <i>ACM Transactions on Programming Languages and Systems</i> 4(3), 382–401, 1982. <a href="https://doi.org/10.1145/357172.357176">doi:10.1145/357172.357176</a></li>
+<li>B. Lietaer, <i>The Future of Money: Creating New Wealth, Work and a Wiser World</i>, Century, 2001.</li>
+<li>G. Seyfang and N. Longhurst, "Growing green money? Mapping community currencies for sustainable development", <i>Ecological Economics</i> 86, 65–77, 2013. <a href="https://doi.org/10.1016/j.ecolecon.2012.11.003">doi:10.1016/j.ecolecon.2012.11.003</a></li>
+<li>T. Studer, <i>WIR and the Swiss National Economy</i>, WIR Bank, Basel, 1998.</li>
+<li>E. S. Cahn, <i>No More Throw-Away People: The Co-Production Imperative</i>, Essential Books, 2000.</li>
+<li>A. Rundgren, B. Jordan and S. Erdtman, "JSON Canonicalization Scheme (JCS)", RFC 8785, 2020. <a href="https://doi.org/10.17487/RFC8785">doi:10.17487/RFC8785</a></li>
+<li>National Institute of Standards and Technology, "Digital Signature Standard (DSS)", FIPS 186-5, 2023. <a href="https://doi.org/10.6028/NIST.FIPS.186-5">doi:10.6028/NIST.FIPS.186-5</a></li>
+<li>National Institute of Standards and Technology, "Secure Hash Standard (SHS)", FIPS 180-4, 2015. <a href="https://doi.org/10.6028/NIST.FIPS.180-4">doi:10.6028/NIST.FIPS.180-4</a></li>
+<li>N. R. Kocherlakota, "Money Is Memory", <i>Journal of Economic Theory</i> 81(2), 232–251, 1998. <a href="https://doi.org/10.1006/jeth.1997.2357">doi:10.1006/jeth.1997.2357</a></li>
+<li>A. de Vries, "Bitcoin's Growing Energy Problem", <i>Joule</i> 2(5), 801–805, 2018. <a href="https://doi.org/10.1016/j.joule.2018.04.016">doi:10.1016/j.joule.2018.04.016</a></li>
+<li>S. Gesell, <i>The Natural Economic Order</i>, translated by P. Pye, Peter Owen, 1958. Original: <i>Die natürliche Wirtschaftsordnung durch Freiland und Freigeld</i>, 1916.</li>
+<li>F. A. Hayek, <i>Denationalisation of Money</i>, Institute of Economic Affairs, London, 1976.</li>
+<li>E. Ostrom, <i>Governing the Commons: The Evolution of Institutions for Collective Action</i>, Cambridge University Press, 1990. <a href="https://doi.org/10.1017/CBO9780511807763">doi:10.1017/CBO9780511807763</a></li>
+<li>T. Hansen, <i>LOGOS: protocol specification and reference server</i>, version 1.2.0, 2026. <a href="https://github.com/polterguy/logos">github.com/polterguy/logos</a></li>
+<li>T. Hansen, "Welcome to my Big Bang", 2026. <a href="https://doi.org/10.5281/zenodo.24854811">doi:10.5281/zenodo.24854811</a></li>
+<li>D. Chaum, "Blind Signatures for Untraceable Payments", <i>Advances in Cryptology: Proceedings of Crypto 82</i>, 199–203, Springer, 1983. <a href="https://doi.org/10.1007/978-1-4757-0602-4_18">doi:10.1007/978-1-4757-0602-4_18</a></li>
+<li>A. Back, "Hashcash – A Denial of Service Counter-Measure", 2002. <a href="http://www.hashcash.org/papers/hashcash.pdf">hashcash.org/papers/hashcash.pdf</a></li>
+<li>W. Dai, "b-money", 1998. <a href="http://www.weidai.com/bmoney.txt">weidai.com/bmoney.txt</a></li>
+<li>N. Szabo, "Bit gold", 2005. <a href="https://unenumerated.blogspot.com/2005/12/bit-gold.html">unenumerated.blogspot.com/2005/12/bit-gold.html</a></li>
+<li>V. Buterin, "Ethereum: A Next-Generation Smart Contract and Decentralized Application Platform", 2014. <a href="https://ethereum.org/whitepaper">ethereum.org/whitepaper</a></li>
+<li>I. Fisher, <i>Stamp Scrip</i>, Adelphi Company, New York, 1933.</li>
+<li>D. Graeber, <i>Debt: The First 5,000 Years</i>, Melville House, 2011.</li>
+<li>W. Diffie and M. E. Hellman, "New Directions in Cryptography", <i>IEEE Transactions on Information Theory</i> 22(6), 644–654, 1976. <a href="https://doi.org/10.1109/TIT.1976.1055638">doi:10.1109/TIT.1976.1055638</a></li>
+<li>V. S. Miller, "Use of Elliptic Curves in Cryptography", <i>Advances in Cryptology: CRYPTO '85</i>, LNCS 218, 417–426, 1986. <a href="https://doi.org/10.1007/3-540-39799-X_31">doi:10.1007/3-540-39799-X_31</a></li>
+<li>N. Koblitz, "Elliptic Curve Cryptosystems", <i>Mathematics of Computation</i> 48(177), 203–209, 1987. <a href="https://doi.org/10.1090/S0025-5718-1987-0866109-5">doi:10.1090/S0025-5718-1987-0866109-5</a></li>
+<li>D. Johnson, A. Menezes and S. Vanstone, "The Elliptic Curve Digital Signature Algorithm (ECDSA)", <i>International Journal of Information Security</i> 1(1), 36–63, 2001. <a href="https://doi.org/10.1007/s102070100002">doi:10.1007/s102070100002</a></li>
+<li>M. J. Fischer, N. A. Lynch and M. S. Paterson, "Impossibility of Distributed Consensus with One Faulty Process", <i>Journal of the ACM</i> 32(2), 374–382, 1985. <a href="https://doi.org/10.1145/3149.214121">doi:10.1145/3149.214121</a></li>
+<li>D. Mazières and D. Shasha, "Building Secure File Systems out of Byzantine Storage", <i>Proceedings of the 21st ACM Symposium on Principles of Distributed Computing (PODC)</i>, 2002. <a href="https://doi.org/10.1145/571825.571840">doi:10.1145/571825.571840</a></li>
+<li>S. A. Crosby and D. S. Wallach, "Efficient Data Structures for Tamper-Evident Logging", <i>Proceedings of the 18th USENIX Security Symposium</i>, 317–334, 2009. <a href="https://www.usenix.org/legacy/event/sec09/tech/full_papers/crosby.pdf">usenix.org</a></li>
+<li>B. Laurie, A. Langley and E. Kasper, "Certificate Transparency", RFC 6962, 2013. <a href="https://doi.org/10.17487/RFC6962">doi:10.17487/RFC6962</a></li>
+</ol>
+</body>
+</html>
