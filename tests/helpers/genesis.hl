@@ -1,11 +1,13 @@
 /*
  * Test client helper: creates a founder key and the economy, with [supply] (default 1000) as initial
- * supply. Returns [economy], [public] and [private].
+ * supply and [server] as its home server. Returns [economy], [public] and [private].
  */
 .arguments
    supply:string
+   server:string
 validators.default:x:@.arguments
    supply:1000
+   server:"https://alpha.example.com/magic/modules/logos/v1"
 execute-file:/modules/logos/tests/helpers/key.hl
 .founder
 add:x:@.founder
@@ -20,6 +22,7 @@ set-value:x:@.payload
          name:Test Economy
          nonce:test-genesis-nonce-0001
          precision:2
+         server:x:@.arguments/*/server
          symbol:TST
          type:genesis
          version:1
@@ -36,6 +39,7 @@ execute-file:/modules/logos/lib/genesis.hl
    initial_supply:x:@.arguments/*/supply
    founder:x:@.founder/*/public
    nonce:test-genesis-nonce-0001
+   server:x:@.arguments/*/server
    signature:x:@.signature
 yield
    economy:x:@execute-file/*/economy

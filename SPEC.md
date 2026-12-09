@@ -50,11 +50,13 @@ signs from its own data, and MUST NOT sign a payload supplied by a server.
 | Field | Format |
 |---|---|
 | public key | see 1.1 |
-| amount | decimal digits, no leading zero, `1` to `9223372036854775807` |
-| nonce (transfer) | decimal digits, no leading zero |
+| amount, counter_amount | decimal digits, no leading zero, `1` to `9223372036854775807` |
+| nonce (transfer, exchange.lock) | decimal digits, no leading zero |
 | nonce (genesis, proposal) | 16 to 64 characters of `A-Z a-z 0-9 _ -`, unique |
-| hash, id | 64 lowercase hexadecimal characters (SHA-256) |
-| expires | unix time in seconds, as decimal digits |
+| hash, id, counter_economy | 64 lowercase hexadecimal characters (SHA-256) |
+| server, counter_server | an API base URL, as `server.migrate` requires (section 2.4) |
+| expires, time | unix time in seconds, as decimal digits |
+| secret | 64 lowercase hexadecimal characters (32 bytes) |
 | elders_version | decimal digits, no leading zero |
 
 Amounts are integers counting the currency's smallest unit. With `precision` 2, the
@@ -81,13 +83,21 @@ Creates the economy. Signed by the founder, who receives the initial supply and
 becomes the only elder.
 
 ```json
-{"currency":"Village Coin","founder":"<public key>","initial_supply":"100000000","name":"Village Economy","nonce":"<unique>","precision":"2","symbol":"VIL","type":"genesis","version":"1"}
+{"currency":"Village Coin","founder":"<public key>","initial_supply":"100000000","name":"Village Economy","nonce":"<unique>","precision":"2","server":"https://example.com/magic/modules/logos/v1","symbol":"VIL","type":"genesis","version":"1"}
 ```
 
 - `name`: 1–64 characters of `A-Z a-z 0-9`, space, `. _ -`.
 - `currency`: 1–32 characters, same alphabet.
 - `symbol`: 1–8 characters of `A-Z 0-9`.
 - `precision`: one digit, `0` to `8`.
+- `server`: the API base URL of the economy's first **home**, the server it lives on, in
+  the format of section 2.4.
+
+Because the founder signs `server`, the economy id commits to where the economy lives.
+Anybody can install a copy of an economy, with the same genesis and the same id, on
+another server, as a replica or a restore does, but the copy's genesis still names the
+original home. An economy's home is the server its latest migration names (section 8.1),
+or its genesis `server` if it never migrated.
 
 A server hosts exactly one economy. Only the server's administrator can submit the
 genesis, but the founder's signature is what authorises the supply.
@@ -170,10 +180,124 @@ while the proposal is pending, unexpired, and its elders version is current.
   the new eldership.
 - Removing an elder never changes their balance.
 
+### 2.6 exchange.lock
+
+The first half of native foreign exchange: a transfer that stops halfway. Signed by
+the sender.
+
+```json
+{"amount":"100","counter_amount":"500","counter_economy":"<other economy id>","counter_server":"https://beta.example.com/magic/modules/logos/v1","economy":"<economy id>","expires":"1790003600","hashlock":"<hash>","nonce":"2","recipient":"<public key>","sender":"<public key>","type":"exchange.lock"}
+```
+
+The sender also signs the other half of the exchange: `counter_economy`, the id of the
+economy the other lock is in, `counter_server`, the base URL of that economy's API, in
+the format section 2.4 requires of a migration's server, and `counter_amount`, the
+amount the sender expects there. They are required. The economy id identifies the other
+economy, and `counter_server` MUST be its home (section 2.1) when the lock is made. A client
+checks that with the other server's `GET economy`, which returns the genesis, and
+`GET migrations`. The server validates their format, stores and publishes them, and never
+contacts the other server.
+
+The server accepts it only if everything section 2.3 requires of a transfer holds,
+with the same nonce sequence, and `hashlock` is a hash (section 1.3). For a client's
+request, `expires` MUST also be later than the server's current time and at most
+86400 seconds (24 hours) after it. A replay does not check this, so replaying the
+ledger never depends on the current time.
+
+It subtracts `amount` from the sender, sets the sender's nonce, and records a
+**lock** whose id is the entry's operation id. The amount is in the lock, not in
+any wallet, until a claim or a refund ends it, so the supply does not change, and
+locked tokens cannot be transferred or locked again. Nothing about a lock can change
+after it is created.
+
+The `hashlock` is the SHA-256 (section 1.4) of a **secret**: 32 random bytes written
+as 64 lowercase hexadecimal characters. Hashlocks need not be unique: anybody can see a
+hashlock, so a server that refused a second lock under one would let a stranger block
+an exchange.
+
+### 2.7 exchange.claim and exchange.refund
+
+End a lock. Nobody signs them, and anybody can submit them, because the lock alone
+decides who is paid: a claim can only pay the lock's `recipient`, a refund only its
+`sender`. The server builds the payload, with `time`, the unix time it accepts the
+operation at:
+
+```json
+{"economy":"<economy id>","lock":"<lock id>","secret":"<64 hex characters>","time":"1790000000","type":"exchange.claim"}
+{"economy":"<economy id>","lock":"<lock id>","time":"1790000000","type":"exchange.refund"}
+```
+
+- A claim requires a lock that has neither been claimed nor refunded, `sha256(secret)`
+  equal to its `hashlock`, and `time < expires`. It adds the amount to the recipient.
+- A refund requires such a lock and `time >= expires`. It adds the amount to the sender.
+- A lock is claimed or refunded at most once, and never both.
+- A replayed claim or refund is checked against its recorded `time`, which MUST NOT be
+  later than the replaying server's current time.
+
+A claim publishes the secret: it is in the ledger entry and in `GET locks`.
+
+### 2.8 Foreign exchange
+
+Two economies exchange currencies with one lock in each, under the same hashlock. The
+protocol has no exchange agreement, order book or rate: the two parties agree on the
+amounts, wallets and expiries among themselves. Alice has ALPHA and wants BETA; Bob
+has BETA and wants ALPHA, and each has a wallet in both economies.
+
+1. Alice creates a secret and its hashlock.
+2. Alice locks ALPHA for Bob's ALPHA wallet, expiring at T1.
+3. Bob verifies Alice's lock (below), then locks BETA for Alice's BETA wallet under the
+   same hashlock, expiring at T2, well before T1.
+4. Alice verifies Bob's lock, then claims it on BETA, which publishes the secret.
+5. Anybody, Bob or a relay, reads the secret from BETA and claims Alice's lock on ALPHA
+   before T1.
+
+If Bob never locks, Alice refunds after T1. If Alice never claims, Bob refunds after
+T2 and Alice after T1. Neither server checks or contacts the other economy; only the
+clients connect the two locks. Before Bob locks, and before Alice claims, each MUST check
+the other party's lock, on the economy it does not lock in:
+
+- the economy id is the one it expects, from a source it trusts, not from a name or a URL;
+- the server it reads the lock from is that economy's home (section 2.1). A copy of an
+  economy on another server has the same id, but its locks are worthless, because the
+  economy's members do not accept it;
+- the lock exists in `GET locks`, has not been claimed or refunded, and has the agreed
+  `amount`, `recipient`, `hashlock` and `expires`;
+- for the party who claims first, the other party's lock expires early enough that it
+  can still claim, and for the other party, its own lock expires late enough after the
+  first claim to claim in turn. The second lock SHOULD expire at least an hour before
+  the first;
+- the lock's `counter_economy`, `counter_server` and `counter_amount` name the economy the
+  checking client locks in, that economy's home, and the amount the client locks or
+  locked there, as agreed. A client MUST NOT lock against, or claim a lock paired with, a
+  lock whose counter fields do not match the deal, and MUST put the matching counter
+  fields in its own lock;
+- the other economy has no pending `mint` proposal (`GET proposals?status=pending`) that
+  could change the currency's value while the locks are open.
+
+For more assurance, a client waits until the lock is in a checkpoint ratified by a
+majority of that economy's elders (section 5), and checks the lock in its snapshot.
+
+**Pairing.** Because each lock names the other half, anybody can rebuild a whole
+exchange from either side: read the lock, follow `counter_server`, check that it serves
+`counter_economy` and is its home, or was when the lock was made, and find the lock with
+the same `hashlock` there. Two claimed locks
+whose counter fields name each other are a completed trade whose rate both parties
+signed, published by two independent servers. Neither server alone shows the rate's
+other side. Exchange rates, spreads and volumes are computed by clients and indexers
+from such pairs, never by a server. A pair proves a trade happened, not that its rate
+was a market price: one person can trade with themselves at any rate, so estimates
+SHOULD use medians and count distinct wallets.
+
 ## 3. Ledger
 
 The ledger is the ordered list of every accepted operation: genesis at sequence 0,
-then one entry per `wallet.create`, `transfer` and executed proposal.
+then one entry per `wallet.create`, `transfer`, `exchange.lock`, `exchange.claim`,
+`exchange.refund` and executed proposal.
+
+A client that meets an entry `type` it does not know MUST stop verifying and report the
+ledger as unsupported, never skip the entry. Foreign exchange (sections 2.6 to 2.8) and
+the genesis `server` (section 2.1) are part of the protocol from module version 1.2.0. A
+genesis without `server`, from an earlier version, does not replay on a 1.2.0 server.
 
 Each entry holds:
 
@@ -188,9 +312,10 @@ Each entry holds:
 | `signatures` | canonical JSON array of `{"key":"…","signature":"…"}` objects |
 | `hash` | the entry hash, below |
 
-For genesis, `wallet.create` and `transfer`, `signatures` holds the one signer's
-signature over `payload`. For an executed proposal it holds the **yes votes**, sorted
-by key: each one is that elder's signature over the vote payload
+For genesis, `wallet.create`, `transfer` and `exchange.lock`, `signatures` holds the one
+signer's signature over `payload`. For `exchange.claim` and `exchange.refund` it is `[]`.
+For an executed proposal it holds the **yes votes**, sorted by key: each one is that
+elder's signature over the vote payload
 `{"economy":…,"elder":<key>,"proposal":<operation>,"type":"vote","vote":"yes"}`.
 
 The entry hash commits to the history and to the signatures:
@@ -218,6 +343,16 @@ The state is the JSON object below. Every scalar is a string, `elders` is sorted
 ```json
 {"economy":"…","elders":["…"],"elders_version":"1","epoch":"1","ledger_hash":"…","sequence":"2","supply":"1000","version":"1","wallets":[{"balance":"900","key":"…","nonce":"1"}]}
 ```
+
+When locks are outstanding, the state also holds `locks`, between `ledger_hash` and
+`sequence`: every lock not yet claimed or refunded, sorted by `id` in byte order, each
+
+```json
+{"amount":"…","counter_amount":"…","counter_economy":"…","counter_server":"…","expires":"…","hashlock":"…","id":"…","recipient":"…","sender":"…"}
+```
+
+Without outstanding locks the key is left out, so states from before locks existed hash
+as they did. The wallet balances plus the outstanding locks always equal `supply`.
 
 `state_hash = sha256(state)`. Two parties that accepted the same ledger compute the
 same state hash, whatever history they kept. `epoch` starts at 1 and increases by one
@@ -297,16 +432,20 @@ changes no balance, nonce, eldership, ledger head or state hash.
    ```
 
 3. Once strictly more than half of the **current** elders signed, the server deletes,
-   in one transaction, every `wallet.create` and `transfer` entry with a sequence up to
-   the checkpoint's.
+   in one transaction, every `wallet.create`, `transfer`, `exchange.lock`, `exchange.claim`
+   and `exchange.refund` entry with a sequence up to the checkpoint's. Locks still
+   outstanding are in the checkpoint's state, so they survive.
 
 Genesis and every executed proposal (`mint`, eldership and `server.migrate` entries) are
 never deleted, so the elders that authorises future checkpoints, the epoch and the
 supply can always be authenticated from genesis, and a restore knows every proposal that
 executed, so none can execute twice. The ledger keeps every
 remaining entry's `previous` and `hash`; entries after the checkpoint link to the
-unchanged history. Replay protection lives in the state (nonces) and in the proposals
-table, neither of which squashing touches.
+unchanged history. Replay protection lives in the state (nonces and outstanding locks)
+and in the proposals table, none of which squashing touches: a lock is replay protected by
+its sender's nonce, and a claim or refund needs an outstanding lock. Secrets revealed by
+claims up to the checkpoint go with the deleted entries, so the other party of an exchange
+SHOULD read the secret as soon as it is revealed.
 
 Elders who want the history SHOULD download its archive (section 6.1) before signing.
 
@@ -373,8 +512,8 @@ trusted. A restore rebuilds the economy in an empty database and verifies everyt
    or by a delegate with the elder's signed delegation, its epoch MUST be 1 plus the
    number of kept migrations, its supply MUST be genesis' supply plus the kept mints, its
    snapshot MUST hash to its `state_hash`, and the snapshot's elders MUST be exactly that
-   eldership. The snapshot's wallets, elders and ledger head are then installed, and every
-   kept proposal is recorded as executed.
+   eldership. The snapshot's wallets, outstanding locks, elders and ledger head are then
+   installed, and every kept proposal is recorded as executed.
 3. Every later entry is replayed: its `sequence` and `previous` MUST extend the head, its
    `operation` MUST be the SHA-256 of its canonical `payload`, its `hash` MUST be the entry
    hash of section 3, and the operation MUST pass every check of section 2, signatures
@@ -386,7 +525,8 @@ trusted. A restore rebuilds the economy in an empty database and verifies everyt
 5. Every delegation and revocation in `delegates` MUST be signed by its wallet, which
    MUST exist. They are restored, so delegation nonces continue where they were and no
    old delegation can be submitted again.
-6. The resulting state hash MUST equal the backup's `state_hash`.
+6. The wallet balances plus the outstanding locks MUST equal the supply.
+7. The resulting state hash MUST equal the backup's `state_hash`.
 
 A backup only proves what its signatures prove: a server can withhold its newest entries,
 but it cannot forge, change or reorder any.
@@ -437,9 +577,10 @@ ledger entry, with the votes as its signatures.
 
 `GET migrations` lists every migration: `sequence`, `epoch`, `server` and `status`.
 
-A client MUST send writes only to the server named by the latest migration, or to the
-genesis server if there is none, and SHOULD warn when a server it talks to is not that
-one. The epoch is part of the state and of every checkpoint payload, so a checkpoint
+A client MUST send writes only to the economy's home: the server named by the latest
+migration, or the genesis `server` if there is none (section 2.1). It SHOULD warn when a
+server it talks to is not that one, and MUST NOT treat what a server that is not the home
+accepts as part of the economy. The epoch is part of the state and of every checkpoint payload, so a checkpoint
 always states which server's term it belongs to, and an entry's epoch is the number of
 migrations before it plus 1.
 
@@ -451,8 +592,9 @@ and only a new `server.migrate` proposal, voted where the economy lives, can mov
 
 All endpoints are under `/magic/modules/logos/v1/`. Arguments of POST endpoints are a
 JSON object of strings. Errors return a JSON body with `message` and an HTTP status:
-400 for invalid input or signatures, 403 for non-elders voting, 404 for unknown
-wallets or proposals, 409 for conflicts (wrong nonce, duplicates, outdated proposals,
+400 for invalid input, signatures or secrets, 403 for non-elders voting, 404 for unknown
+wallets, proposals or locks, 409 for conflicts (wrong nonce, duplicates, outdated
+proposals, a lock already claimed or refunded, a claim after expiry or a refund before it,
 writes to a replica or to a server the economy moved away from), and 429 when a caller
 exceeds a rate limit (section 10.1).
 
@@ -460,9 +602,14 @@ exceeds a rate limit (section 10.1).
 |---|---|
 | `GET economy` | economy id, currency, genesis payload, ledger head, counts, and `compacted_to`, the highest squashed sequence or -1 |
 | `GET state` | the state (section 4) plus `state_hash` |
-| `GET wallet?key=` | one wallet's balance, nonce, and whether it is an elder |
+| `GET wallet?key=` | one wallet's balance, nonce, whether it is an elder, and `reserved`, its outstanding locks as sender |
 | `POST wallets` | `wallet.create`: `key`, `signature` |
 | `POST transfers` | `transfer`: `sender`, `recipient`, `amount`, `nonce`, `signature` |
+| `POST locks` | `exchange.lock`: `sender`, `recipient`, `amount`, `counter_economy`, `counter_server`, `counter_amount`, `hashlock`, `expires`, `nonce`, `signature` |
+| `POST claims` | `exchange.claim`: `lock`, `secret`; anybody |
+| `POST refunds` | `exchange.refund`: `lock`; anybody |
+| `GET locks?id=&hashlock=&wallet=&status=&offset=&limit=` | locks, newest first, with their counter fields, `status` (`locked`, `claimed`, `refunded`) and, once claimed, the `secret` |
+| `GET stats` | activity statistics, section 9.1 |
 | `GET elders` | elders and the sequence each joined at |
 | `GET proposals?status=&offset=&limit=` | proposals, newest first |
 | `GET proposal?id=` | one proposal, its votes, and the yes votes required |
@@ -486,6 +633,17 @@ exceeds a rate limit (section 10.1).
 HTTP authentication never authorises spending, minting or governance. Only signatures
 do. There is no endpoint that changes a balance directly.
 
+### 9.1 Activity statistics
+
+`GET stats` returns the `supply`, the number of `wallets`, the outstanding locks
+(`locks_outstanding`) and the tokens in them (`locked_amount`), and over the last 7 or 30
+days: `transfers_7d`, `transfers_30d`, `active_wallets_30d` (distinct wallets that sent a
+transfer or a lock), `claims_30d` and `refunds_30d`. The windows use the time the server
+stored each entry, which nobody signs; a squash removes old entries and a restore stores
+every entry at the time of the restore. The numbers are a signal of how much an economy
+is used, cheap to read before trading with it, not verified history: a client that needs
+proof replays the ledger.
+
 ## 10. Trust model
 
 The server orders operations and can censor them, and it can show different valid
@@ -508,13 +666,37 @@ Elders MUST keep delegate keys as safe as main keys, and SHOULD restore only bac
 archives from a server or replica they trust, and compare the state hash with one they
 accepted.
 
+A server does not check that a genesis names the server itself, because behind proxies
+a server cannot reliably know its own public URL. Anybody can run a copy of an economy, with
+its id, on another server and accept writes there, signed by keys that also sign on the
+real home, so a wallet could spend the same tokens on both. Clients prevent that by
+following the home (section 2.1).
+
+Foreign exchange (section 2.8) adds server trust on both sides, and the protocol does not
+remove it:
+
+- A lock's expiry is enforced with the server's clock, and the `time` of a claim or refund
+  is the server's word. A dishonest server can claim or refund at the wrong time.
+- The server of the lock claimed first sees the secret and can refuse or delay the claim,
+  while the other party uses the secret to claim the other lock. The party who claims first
+  trusts that server; it SHOULD claim early, so a refusal leaves time to act.
+- A server can censor a claim until its lock expires, or disappear while locks are
+  outstanding. Backups, replicas and migration (sections 7 and 8) preserve the locks, but
+  not the time lost.
+- A party can lock and then walk away when the rate moves, which leaves the other party's
+  tokens locked until expiry.
+
+If one lock is claimed and the other expires, the exchange is settled on one side only.
+The protocol never reverses a claim or mints replacement tokens; any remedy is an ordinary
+transfer or mint decided by the people involved.
+
 ### 10.1 Rate limits
 
 Every public endpoint is rate limited per authenticated user, otherwise per client IP, and
 answers 429 once a caller exceeds its limit: `GET backup` and `GET archive` 6 per minute,
-other reads 120 per minute, other signed writes 60 per minute, new wallets and new proposals
-30 per hour each. The limits are declared in `magic.startup/throttles.hl`. Behind a proxy, the client IP comes
-from the proxy, so the server's administrator configures which forwarded header Magic
+other reads 120 per minute, other writes (locks, claims and refunds included) 60 per minute,
+new wallets and new proposals 30 per hour each. The limits are declared in
+`magic.startup/throttles.hl`. Behind a proxy, the client IP comes from the proxy, so the server's administrator configures which forwarded header Magic
 trusts. Administrator endpoints are not limited.
 
 ### 10.2 Storage

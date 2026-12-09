@@ -1,0 +1,15 @@
+/*
+ * Refunds an expired lock to its sender. Anybody can submit it, because the lock decides who gets
+ * paid. See SPEC.md, "exchange.refund".
+ */
+.arguments
+   lock:string
+execution.throttle:logos.write
+
+semaphore:logos
+   sqlite.connect:logos
+      execute-file:/modules/logos/lib/writable.hl
+      execute-file:/modules/logos/lib/unlock.hl
+         type:exchange.refund
+         lock:x:@.arguments/*/lock
+      return-nodes:x:-/*

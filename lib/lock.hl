@@ -1,0 +1,229 @@
+/*
+ * Locks [amount] of [sender]'s balance for [recipient] under [hashlock] until [expires], authorised
+ * by the sender's signature, see SPEC.md 2.6. The sender also signs the other half of the exchange:
+ * [counter_economy], the id of the economy the other lock is in, [counter_server], the base URL of
+ * its API, and [counter_amount], the amount expected there. They tell anybody where the other half
+ * is and what rate was agreed; this server stores and publishes them, and never contacts that
+ * server. [nonce] is the sender's next transfer nonce, so a lock can never be replayed. The amount
+ * leaves the sender's balance and stays in the lock until a claim pays it to the recipient or a
+ * refund pays it back, so the supply does not change.
+ *
+ * With [live] true, as for a client's request, [expires] must be in the future and at most 24 hours
+ * away. A replayed lock skips that check, because a replay must not depend on the current time.
+ *
+ * Runs on the caller's open [sqlite.connect], and inside the caller's transaction or lock where
+ * it writes; it never opens a connection itself.
+ */
+.arguments
+   sender:string
+   recipient:string
+   amount:string
+   counter_economy:string
+   counter_server:string
+   counter_amount:string
+   hashlock:string
+   expires:string
+   nonce:string
+   signature:string
+   live:bool
+validators.mandatory:x:@.arguments/*/signature
+validators.mandatory:x:@.arguments/*/nonce
+validators.regex:x:@.arguments/*/nonce
+   regex:"^[1-9][0-9]{0,18}$"
+validators.mandatory:x:@.arguments/*/hashlock
+validators.regex:x:@.arguments/*/hashlock
+   regex:"^[0-9a-f]{64}$"
+validators.mandatory:x:@.arguments/*/expires
+validators.regex:x:@.arguments/*/expires
+   regex:"^[1-9][0-9]{0,11}$"
+execute-file:/modules/logos/lib/key.hl
+   value:x:@.arguments/*/sender
+execute-file:/modules/logos/lib/key.hl
+   value:x:@.arguments/*/recipient
+execute-file:/modules/logos/lib/amount.hl
+   value:x:@.arguments/*/amount
+validators.mandatory:x:@.arguments/*/counter_economy
+validators.regex:x:@.arguments/*/counter_economy
+   regex:"^[0-9a-f]{64}$"
+execute-file:/modules/logos/lib/server.hl
+   value:x:@.arguments/*/counter_server
+execute-file:/modules/logos/lib/amount.hl
+   value:x:@.arguments/*/counter_amount
+if
+   eq:x:@.arguments/*/sender
+      get-value:x:@.arguments/*/recipient
+   .lambda
+      throw:Sender and recipient are the same wallet
+         public:bool:true
+         status:int:400
+.expires
+set-value:x:@.expires
+   convert:x:@.arguments/*/expires
+      type:long
+if
+   eq:x:@.arguments/*/live
+      .:bool:true
+   .lambda
+      .now
+      set-value:x:@.now
+         execute-file:/modules/logos/lib/now.hl
+      if
+         or
+            lte:x:@.expires
+               get-value:x:@.now
+            mt:x:@.expires
+               math.add
+                  get-value:x:@.now
+                  .:long:86400
+         .lambda
+            throw:A lock must expire in the future, and at most 24 hours from now
+               public:bool:true
+               status:int:400
+execute-file:/modules/logos/lib/economy.hl
+.economy:x:@execute-file/*/id
+unwrap:x:-
+
+.payload
+set-value:x:@.payload
+   execute-file:/modules/logos/lib/canonical.hl
+      fields
+         amount:x:@.arguments/*/amount
+         counter_amount:x:@.arguments/*/counter_amount
+         counter_economy:x:@.arguments/*/counter_economy
+         counter_server:x:@.arguments/*/counter_server
+         economy:x:@.economy
+         expires:x:@.arguments/*/expires
+         hashlock:x:@.arguments/*/hashlock
+         nonce:x:@.arguments/*/nonce
+         recipient:x:@.arguments/*/recipient
+         sender:x:@.arguments/*/sender
+         type:exchange.lock
+execute-file:/modules/logos/lib/verify.hl
+   payload:x:@.payload
+   key:x:@.arguments/*/sender
+   signature:x:@.arguments/*/signature
+
+// Both wallets must be registered.
+sqlite.read
+   table:wallets
+   where
+      and
+         key.eq:x:@.arguments/*/sender
+if
+   not
+      exists:x:@sqlite.read/*
+   .lambda
+      throw:Sender wallet does not exist
+         public:bool:true
+         status:int:404
+.sender
+add:x:@.sender
+   get-nodes:x:@sqlite.read/*/*
+sqlite.read
+   table:wallets
+   columns
+      key
+   where
+      and
+         key.eq:x:@.arguments/*/recipient
+if
+   not
+      exists:x:@sqlite.read/*
+   .lambda
+      throw:Recipient wallet does not exist
+         public:bool:true
+         status:int:404
+
+// The nonce must be exactly the next one, shared with the sender's transfers.
+.expected
+set-value:x:@.expected
+   math.add
+      get-value:x:@.sender/*/nonce
+      .:long:1
+.nonce
+set-value:x:@.nonce
+   convert:x:@.arguments/*/nonce
+      type:long
+if
+   neq:x:@.nonce
+      get-value:x:@.expected
+   .lambda
+      strings.concat
+         .:"Wrong nonce, expected "
+         get-value:x:@.expected
+      throw:x:-
+         public:bool:true
+         status:int:409
+
+// Decimal arithmetic, so nothing can wrap around.
+.sender-balance
+set-value:x:@.sender-balance
+   math.subtract
+      convert:x:@.sender/*/balance
+         type:decimal
+      convert:x:@.arguments/*/amount
+         type:decimal
+if
+   lt:x:@.sender-balance
+      .:decimal:0
+   .lambda
+      throw:Insufficient funds
+         public:bool:true
+         status:int:400
+set-value:x:@.sender-balance
+   convert:x:@.sender-balance
+      type:long
+
+.signatures
+   .
+      key:x:@.arguments/*/sender
+      signature:x:@.arguments/*/signature
+unwrap:x:@.signatures/*/*
+.signatures-json
+set-value:x:@.signatures-json
+   lambda2json:x:@.signatures/*
+.operation
+set-value:x:@.operation
+   crypto.hash.sha256:x:@.payload
+
+sqlite.transaction.create
+   .changed
+   set-value:x:@.changed
+      sqlite.update
+         table:wallets
+         values
+            balance:x:@.sender-balance
+            nonce:x:@.nonce
+         where
+            and
+               key.eq:x:@.arguments/*/sender
+               nonce.eq:x:@.sender/*/nonce
+   if
+      neq:x:@.changed
+         .:int:1
+      .lambda
+         throw:Sender wallet changed concurrently
+            public:bool:true
+            status:int:409
+   sqlite.create
+      table:locks
+      values
+         id:x:@.operation
+         sender:x:@.arguments/*/sender
+         recipient:x:@.arguments/*/recipient
+         amount:x:@.arguments/*/amount
+         hashlock:x:@.arguments/*/hashlock
+         expires:x:@.expires
+         counter_economy:x:@.arguments/*/counter_economy
+         counter_server:x:@.arguments/*/counter_server
+         counter_amount:x:@.arguments/*/counter_amount
+   execute-file:/modules/logos/lib/append.hl
+      type:exchange.lock
+      operation:x:@.operation
+      payload:x:@.payload
+      signatures:x:@.signatures-json
+   sqlite.transaction.commit
+yield
+   lock:x:@.operation
+   sequence:x:@sqlite.transaction.create/*/execute-file/*/sequence
+   hash:x:@sqlite.transaction.create/*/execute-file/*/hash

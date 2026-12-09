@@ -1,7 +1,7 @@
 /*
  * Returns the current financial state and its [state_hash], see SPEC.md 4. Every value is a string,
- * elders and wallets are sorted by key in byte order, and the state hash is the SHA-256 of the state's
- * canonical JSON.
+ * elders and wallets are sorted by key in byte order, outstanding locks are sorted by id and only
+ * present when there are any, and the state hash is the SHA-256 of the state's canonical JSON.
  *
  * Runs on the caller's open [sqlite.connect], and inside the caller's transaction or lock where
  * it writes; it never opens a connection itself.
@@ -65,6 +65,50 @@ add:x:@.state/*/elders
    get-nodes:x:@.elders/*
 add:x:@.state/*/wallets
    get-nodes:x:@.wallets/*
+
+// Outstanding locks, sorted by id, only when there are any, so a state without locks hashes as before.
+sqlite.read
+   table:locks
+   columns
+      amount
+      counter_amount
+      counter_economy
+      counter_server
+      expires
+      hashlock
+      id
+      recipient
+      sender
+   where
+      and
+         status.eq:locked
+   order:id
+   limit:-1
+if
+   exists:x:@sqlite.read/*
+   .lambda
+      .locks
+         locks
+      for-each:x:@sqlite.read/*
+         unwrap:x:+/*/*/*
+         add:x:@.locks/*/locks
+            .
+               .
+                  amount:x:@.dp/#/*/amount
+                  counter_amount:x:@.dp/#/*/counter_amount
+                  counter_economy:x:@.dp/#/*/counter_economy
+                  counter_server:x:@.dp/#/*/counter_server
+                  expires:x:@.dp/#/*/expires
+                  hashlock:x:@.dp/#/*/hashlock
+                  id:x:@.dp/#/*/id
+                  recipient:x:@.dp/#/*/recipient
+                  sender:x:@.dp/#/*/sender
+      for-each:x:@.locks/*/locks/*/*
+         set-value:x:@.dp/#
+            convert:x:@.dp/#
+               type:string
+      insert-after:x:@.state/*/ledger_hash
+         get-nodes:x:@.locks/*
 for-each:x:@.state/*
    if
       not

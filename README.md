@@ -35,7 +35,7 @@ money.
 - **Infrastructure, not an app.** LOGOS ships the server and a precise protocol. Anybody can
   build a wallet, a point-of-sale app or a bookkeeping integration on top of it.
 
-## What is in 1.0
+## What is in it
 
 Everything the protocol specifies is implemented and tested:
 
@@ -58,10 +58,36 @@ Everything the protocol specifies is implemented and tested:
   migrates, and is a ready restore if the first server is lost.
 - **Server migration and epochs:** a majority-approved migration certificate moves the economy
   to a new server and starts a new epoch.
+- **Foreign exchange (1.2):** any two LOGOS economies can exchange currencies peer to peer,
+  with a hashed timelock in each, and no exchange operator, custodian or shared server, see below.
 
 The test suite covers all of it, rejects every kind of tampering we could think of, and
-replays [test vectors](test-vectors/v1.json) produced with OpenSSL outside Magic, so client
-authors can check their implementation byte for byte.
+replays [test vectors](test-vectors/) produced with OpenSSL outside Magic, so client authors
+can check their implementation byte for byte.
+
+## Foreign exchange
+
+Alice holds 100 ALPHA and wants BETA. Bob holds 500 BETA and wants ALPHA. ALPHA and BETA are
+separate economies on separate servers that know nothing of each other.
+
+1. Alice picks a random secret and locks 100 ALPHA for Bob under its hash, for two hours.
+2. Bob sees that lock on the ALPHA server, and locks 500 BETA for Alice under the same hash,
+   for one hour.
+3. Alice claims the 500 BETA with the secret, which publishes it.
+4. Bob, or anybody, uses the published secret to claim the 100 ALPHA for Bob.
+
+Each lock also names the other half of the exchange: the other economy, its server and the
+amount expected there, signed by whoever locked. Anybody can follow that link from either
+side and see the whole trade and its rate, signed by both parties and published by both
+servers, so fair exchange rates come from evidence, not from anybody's say-so. Every
+economy's genesis names its home server, signed by its founder, so a copy of an economy on
+somebody else's server cannot pass for the real one. `GET stats` shows how busy an economy
+is before you trade with it.
+
+If either of them stops halfway, the locks expire and the money goes back. No new money is
+made, neither economy's supply changes, the two agree the rate themselves, and nobody but
+Alice and Bob ever holds the money. Each server is still trusted for its own clock and for
+processing the claim; [SPEC.md](SPEC.md) 2.8 and 10 explain exactly what that means.
 
 ## What LOGOS is not
 
@@ -78,8 +104,8 @@ Hyperlambda. It requires Magic Cloud **v24.5.8** or later.
 
 1. Install LOGOS from the Plugins page of your Magic Dashboard, or upload this repository as a
    ZIP file through the Dashboard's module upload. It creates its own database.
-2. The founder generates a P-256 key pair on their own device and signs the genesis payload
-   (SPEC.md, 2.1).
+2. The founder generates a P-256 key pair on their own device and signs the genesis payload,
+   which names the server's API URL as the economy's home (SPEC.md, 2.1).
 3. The server's administrator submits it to `POST /magic/modules/logos/v1/genesis`.
 
 From then on, everything is authorised by signatures, not by logins. All endpoints are under
@@ -112,8 +138,9 @@ See [SPEC.md](SPEC.md), section 8.1.
 ## Build on it
 
 - [SPEC.md](SPEC.md) is the protocol, precise enough to write a client from.
-- [test-vectors/v1.json](test-vectors/v1.json) holds byte-exact payloads, hashes and
-  signatures.
+- [test-vectors/v1.json](test-vectors/v1.json) and
+  [test-vectors/exchange-v1.json](test-vectors/exchange-v1.json) hold byte-exact payloads,
+  hashes and signatures.
 - [DECISIONS.md](DECISIONS.md) explains why every part of the design is the way it is.
 - [AGENTS.md](AGENTS.md) is guidance for AI agents building clients or working on the server.
 

@@ -1,0 +1,78 @@
+/*
+ * Returns locks, newest first, optionally filtered by [id], [hashlock], [wallet] (as sender or
+ * recipient) and [status] ("locked", "claimed" or "refunded"). A claimed lock includes the secret
+ * that claimed it, which the other side of an exchange needs to claim its own lock, and every lock
+ * names the other half of its exchange: [counter_economy], [counter_server] and [counter_amount].
+ * See SPEC.md 2.6 and 2.7.
+ */
+.arguments
+   id:string
+   hashlock:string
+   wallet:string
+   status:string
+   offset:long
+   limit:long
+execution.throttle:logos.read
+
+validators.enum:x:@.arguments/*/status
+   .:locked
+   .:claimed
+   .:refunded
+validators.default:x:@.arguments
+   offset:long:0
+   limit:long:25
+validators.integer:x:@.arguments/*/limit
+   min:1
+   max:100
+.read
+   table:locks
+   columns
+      id
+      sender
+      recipient
+      amount
+      hashlock
+      expires
+      counter_economy
+      counter_server
+      counter_amount
+      status
+      secret
+   order:rowid
+   direction:desc
+   offset:x:@.arguments/*/offset
+   limit:x:@.arguments/*/limit
+   where
+      and
+if
+   exists:x:@.arguments/*/id
+   .lambda
+      add:x:@.read/*/where/*/and
+         .
+            id.eq:x:@.arguments/*/id
+if
+   exists:x:@.arguments/*/hashlock
+   .lambda
+      add:x:@.read/*/where/*/and
+         .
+            hashlock.eq:x:@.arguments/*/hashlock
+if
+   exists:x:@.arguments/*/status
+   .lambda
+      add:x:@.read/*/where/*/and
+         .
+            status.eq:x:@.arguments/*/status
+if
+   exists:x:@.arguments/*/wallet
+   .lambda
+      add:x:@.read/*/where/*/and
+         .
+            or
+               sender.eq:x:@.arguments/*/wallet
+               recipient.eq:x:@.arguments/*/wallet
+unwrap:x:@.read/*/where/**
+sqlite.connect:logos
+   add:x:+
+      get-nodes:x:@.read/*
+   sqlite.read
+   return-nodes:x:@sqlite.read/*

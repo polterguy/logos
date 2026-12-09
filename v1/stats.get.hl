@@ -1,0 +1,11 @@
+/*
+ * Returns the economy's activity: supply, wallets, transfers in the last 7 and 30 days, active
+ * wallets, claims, refunds and outstanding locks. Counted from what this server holds, so it is a
+ * signal, not verified history. See SPEC.md 9.1.
+ */
+.arguments
+execution.throttle:logos.read
+
+sqlite.connect:logos
+   execute-file:/modules/logos/lib/stats.hl
+   return-nodes:x:-/*

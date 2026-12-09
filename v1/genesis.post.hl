@@ -3,7 +3,7 @@
  *
  * Only root can call it, because whoever installs the server decides which economy it
  * hosts. The founder's signature, not the root ticket, is what authorises the initial
- * supply. See SPEC.md, "genesis".
+ * supply. [server] is the economy's home, this server's API base URL. See SPEC.md, "genesis".
  */
 .arguments
    name:string
@@ -13,6 +13,7 @@
    initial_supply:string
    founder:string
    nonce:string
+   server:string
    signature:string
 
 auth.ticket.verify:root

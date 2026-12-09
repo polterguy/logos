@@ -1,5 +1,6 @@
 /*
- * Returns one wallet's balance and nonce, and whether it is an elder.
+ * Returns one wallet's balance and nonce, whether it is an elder, and [reserved], the total of its
+ * outstanding locks as sender, which is not part of its balance until refunded, see SPEC.md 2.6.
  */
 .arguments
    key:string
@@ -36,8 +37,13 @@ sqlite.connect:logos
       .lambda
          set-value:x:@.elder
             .:bool:true
+   .reserved
+   set-value:x:@.reserved
+      sqlite.scalar:"select coalesce(sum(amount), 0) from locks where sender = @key and status = 'locked'"
+         @key:x:@.arguments/*/key
    yield
       key:x:@sqlite.read/@sqlite.read/*/*/key
       balance:x:@sqlite.read/@sqlite.read/*/*/balance
       nonce:x:@sqlite.read/@sqlite.read/*/*/nonce
       elder:x:@.elder
+      reserved:x:@.reserved

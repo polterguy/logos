@@ -1,0 +1,134 @@
+{
+  "description": "LOGOS exchange test vectors: locks, a claim and a refund on top of v1.json's ledger. The counter fields name an example economy that does not exist. Keys are v1.json's published test keys; never use them for real value.",
+  "economy": "3a303f77a99a230d9a7491393f8e51d8e3a7a33cc45bfd20bb4be7a4a0810955",
+  "operations": [
+    {
+      "type": "exchange.lock",
+      "fields": {
+        "amount": "100",
+        "counter_amount": "500",
+        "counter_economy": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "counter_server": "https://beta.example.com/magic/modules/logos/v1",
+        "expires": "1790003600",
+        "hashlock": "58badd9b455145b487ad24c7f259cc437cc4ffd0784716845249321fb5961cfc",
+        "nonce": "2",
+        "recipient": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEKMRXgdKoxptK3dCQ+88Vb4ve0vzU5d8B6D15sOWnAIR+/M4ytUnXsGrZhkxAnPAdnuX5bI2gJcENN+pu/GEyuQ==",
+        "sender": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEhG0oumnzI7cvMdnquUtw7r5wlwkcrqhu997wXXXYZjK6/IfspgylyaUbScx1W4Gpe2spJ656Z1bp3MQLJE0twA==",
+        "signature": "MEUCIDtoSM4kxR8jy4bK0h74F/Lc5bHvbuyWqwYlw+b22TleAiEAtY0kqW8rDfpSrx1ClOAQV5y23K1mUY2GK4CMtX1fbo0="
+      },
+      "payload": "{\"amount\":\"100\",\"counter_amount\":\"500\",\"counter_economy\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"counter_server\":\"https://beta.example.com/magic/modules/logos/v1\",\"economy\":\"3a303f77a99a230d9a7491393f8e51d8e3a7a33cc45bfd20bb4be7a4a0810955\",\"expires\":\"1790003600\",\"hashlock\":\"58badd9b455145b487ad24c7f259cc437cc4ffd0784716845249321fb5961cfc\",\"nonce\":\"2\",\"recipient\":\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEKMRXgdKoxptK3dCQ+88Vb4ve0vzU5d8B6D15sOWnAIR+/M4ytUnXsGrZhkxAnPAdnuX5bI2gJcENN+pu/GEyuQ==\",\"sender\":\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEhG0oumnzI7cvMdnquUtw7r5wlwkcrqhu997wXXXYZjK6/IfspgylyaUbScx1W4Gpe2spJ656Z1bp3MQLJE0twA==\",\"type\":\"exchange.lock\"}",
+      "operation": "e53665c2ad87cf2df895a791927eaad4c74fd330d27f7f90e259ee5162f5be8a",
+      "sequence": "3",
+      "previous": "15ad662d3037389b82770b18e6a1b69633270c4814328c83ef8c674cbf65d5e8",
+      "signatures": "[{\"key\":\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEhG0oumnzI7cvMdnquUtw7r5wlwkcrqhu997wXXXYZjK6/IfspgylyaUbScx1W4Gpe2spJ656Z1bp3MQLJE0twA==\",\"signature\":\"MEUCIDtoSM4kxR8jy4bK0h74F/Lc5bHvbuyWqwYlw+b22TleAiEAtY0kqW8rDfpSrx1ClOAQV5y23K1mUY2GK4CMtX1fbo0=\"}]",
+      "entry": "{\"economy\":\"3a303f77a99a230d9a7491393f8e51d8e3a7a33cc45bfd20bb4be7a4a0810955\",\"operation\":\"e53665c2ad87cf2df895a791927eaad4c74fd330d27f7f90e259ee5162f5be8a\",\"previous\":\"15ad662d3037389b82770b18e6a1b69633270c4814328c83ef8c674cbf65d5e8\",\"sequence\":\"3\",\"signatures\":\"11e5de5854596b1f5f8c5ea060f815cf8133ce1ddda60ed33508e377c35cfa1b\"}",
+      "hash": "56f03cda0337a13c53cfd240203a9023bb006a5cd8da163e0e79806bb2511bf7"
+    },
+    {
+      "type": "exchange.lock",
+      "fields": {
+        "amount": "50",
+        "counter_amount": "250",
+        "counter_economy": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "counter_server": "https://beta.example.com/magic/modules/logos/v1",
+        "expires": "1790000000",
+        "hashlock": "749f1a97ff6cd00ea46ccb3a47bb123283fe56c8fa324bea295d928f558161df",
+        "nonce": "3",
+        "recipient": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEKMRXgdKoxptK3dCQ+88Vb4ve0vzU5d8B6D15sOWnAIR+/M4ytUnXsGrZhkxAnPAdnuX5bI2gJcENN+pu/GEyuQ==",
+        "sender": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEhG0oumnzI7cvMdnquUtw7r5wlwkcrqhu997wXXXYZjK6/IfspgylyaUbScx1W4Gpe2spJ656Z1bp3MQLJE0twA==",
+        "signature": "MEUCIQDGoWH2X/s7G0P70AiD+J844ce4B2A6btP86ayHsZqXDQIgcVJrRuKuytsqwqB/9LtLa+v5mkT3169FMk5CXoBioO8="
+      },
+      "payload": "{\"amount\":\"50\",\"counter_amount\":\"250\",\"counter_economy\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"counter_server\":\"https://beta.example.com/magic/modules/logos/v1\",\"economy\":\"3a303f77a99a230d9a7491393f8e51d8e3a7a33cc45bfd20bb4be7a4a0810955\",\"expires\":\"1790000000\",\"hashlock\":\"749f1a97ff6cd00ea46ccb3a47bb123283fe56c8fa324bea295d928f558161df\",\"nonce\":\"3\",\"recipient\":\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEKMRXgdKoxptK3dCQ+88Vb4ve0vzU5d8B6D15sOWnAIR+/M4ytUnXsGrZhkxAnPAdnuX5bI2gJcENN+pu/GEyuQ==\",\"sender\":\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEhG0oumnzI7cvMdnquUtw7r5wlwkcrqhu997wXXXYZjK6/IfspgylyaUbScx1W4Gpe2spJ656Z1bp3MQLJE0twA==\",\"type\":\"exchange.lock\"}",
+      "operation": "ea98acdbe71eacc903ace67227b497a88a06a8c919d6d88f2c0a6bee51c5c5a5",
+      "sequence": "4",
+      "previous": "56f03cda0337a13c53cfd240203a9023bb006a5cd8da163e0e79806bb2511bf7",
+      "signatures": "[{\"key\":\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEhG0oumnzI7cvMdnquUtw7r5wlwkcrqhu997wXXXYZjK6/IfspgylyaUbScx1W4Gpe2spJ656Z1bp3MQLJE0twA==\",\"signature\":\"MEUCIQDGoWH2X/s7G0P70AiD+J844ce4B2A6btP86ayHsZqXDQIgcVJrRuKuytsqwqB/9LtLa+v5mkT3169FMk5CXoBioO8=\"}]",
+      "entry": "{\"economy\":\"3a303f77a99a230d9a7491393f8e51d8e3a7a33cc45bfd20bb4be7a4a0810955\",\"operation\":\"ea98acdbe71eacc903ace67227b497a88a06a8c919d6d88f2c0a6bee51c5c5a5\",\"previous\":\"56f03cda0337a13c53cfd240203a9023bb006a5cd8da163e0e79806bb2511bf7\",\"sequence\":\"4\",\"signatures\":\"176f84cb5089e9d6391576e2274a0281cf97e42901d7bdd5725eb2af1387c028\"}",
+      "hash": "04691200366ffe8569cf16434138d439d16efbb424ea3cc3e0c481af0b77eebf"
+    },
+    {
+      "type": "exchange.claim",
+      "fields": {
+        "lock": "e53665c2ad87cf2df895a791927eaad4c74fd330d27f7f90e259ee5162f5be8a",
+        "secret": "0101010101010101010101010101010101010101010101010101010101010101",
+        "time": "1790000000"
+      },
+      "payload": "{\"economy\":\"3a303f77a99a230d9a7491393f8e51d8e3a7a33cc45bfd20bb4be7a4a0810955\",\"lock\":\"e53665c2ad87cf2df895a791927eaad4c74fd330d27f7f90e259ee5162f5be8a\",\"secret\":\"0101010101010101010101010101010101010101010101010101010101010101\",\"time\":\"1790000000\",\"type\":\"exchange.claim\"}",
+      "operation": "abc2592f6acee5d1c26dee0f18332a25683dae2cc11f9a308438ad9f13043b95",
+      "sequence": "5",
+      "previous": "04691200366ffe8569cf16434138d439d16efbb424ea3cc3e0c481af0b77eebf",
+      "signatures": "[]",
+      "entry": "{\"economy\":\"3a303f77a99a230d9a7491393f8e51d8e3a7a33cc45bfd20bb4be7a4a0810955\",\"operation\":\"abc2592f6acee5d1c26dee0f18332a25683dae2cc11f9a308438ad9f13043b95\",\"previous\":\"04691200366ffe8569cf16434138d439d16efbb424ea3cc3e0c481af0b77eebf\",\"sequence\":\"5\",\"signatures\":\"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945\"}",
+      "hash": "76974ac5c3e7e28793ca9daad97ac1cf9c782d7f6ed757513e25d6812adaf7a9"
+    },
+    {
+      "type": "exchange.refund",
+      "fields": {
+        "lock": "ea98acdbe71eacc903ace67227b497a88a06a8c919d6d88f2c0a6bee51c5c5a5",
+        "time": "1790000000"
+      },
+      "payload": "{\"economy\":\"3a303f77a99a230d9a7491393f8e51d8e3a7a33cc45bfd20bb4be7a4a0810955\",\"lock\":\"ea98acdbe71eacc903ace67227b497a88a06a8c919d6d88f2c0a6bee51c5c5a5\",\"time\":\"1790000000\",\"type\":\"exchange.refund\"}",
+      "operation": "138be464c2d39e993b002df84a1b0e166364dcd0076d6c37f07092b60f3373b4",
+      "sequence": "6",
+      "previous": "76974ac5c3e7e28793ca9daad97ac1cf9c782d7f6ed757513e25d6812adaf7a9",
+      "signatures": "[]",
+      "entry": "{\"economy\":\"3a303f77a99a230d9a7491393f8e51d8e3a7a33cc45bfd20bb4be7a4a0810955\",\"operation\":\"138be464c2d39e993b002df84a1b0e166364dcd0076d6c37f07092b60f3373b4\",\"previous\":\"76974ac5c3e7e28793ca9daad97ac1cf9c782d7f6ed757513e25d6812adaf7a9\",\"sequence\":\"6\",\"signatures\":\"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945\"}",
+      "hash": "684b9ebf1d94fbf061bfcfbb6db40b0992e29b7263d7923b5ea26513b6cfd8c1"
+    },
+    {
+      "type": "exchange.lock",
+      "fields": {
+        "amount": "30",
+        "counter_amount": "150",
+        "counter_economy": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "counter_server": "https://beta.example.com/magic/modules/logos/v1",
+        "expires": "1790007200",
+        "hashlock": "83a538df07046f4430303faf09e9c6933306b5e7f4157b5c0cdc35d16f0f9033",
+        "nonce": "1",
+        "recipient": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEhG0oumnzI7cvMdnquUtw7r5wlwkcrqhu997wXXXYZjK6/IfspgylyaUbScx1W4Gpe2spJ656Z1bp3MQLJE0twA==",
+        "sender": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEKMRXgdKoxptK3dCQ+88Vb4ve0vzU5d8B6D15sOWnAIR+/M4ytUnXsGrZhkxAnPAdnuX5bI2gJcENN+pu/GEyuQ==",
+        "signature": "MEQCIHUMNKzggmPU6aGVHYK3gweQmHeO4uN7g9z4u4lTD8o1AiAUJHOyiEcXvvWz7iB1RxkRmeStWYLlsUDMFlBIEzM/Aw=="
+      },
+      "payload": "{\"amount\":\"30\",\"counter_amount\":\"150\",\"counter_economy\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"counter_server\":\"https://beta.example.com/magic/modules/logos/v1\",\"economy\":\"3a303f77a99a230d9a7491393f8e51d8e3a7a33cc45bfd20bb4be7a4a0810955\",\"expires\":\"1790007200\",\"hashlock\":\"83a538df07046f4430303faf09e9c6933306b5e7f4157b5c0cdc35d16f0f9033\",\"nonce\":\"1\",\"recipient\":\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEhG0oumnzI7cvMdnquUtw7r5wlwkcrqhu997wXXXYZjK6/IfspgylyaUbScx1W4Gpe2spJ656Z1bp3MQLJE0twA==\",\"sender\":\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEKMRXgdKoxptK3dCQ+88Vb4ve0vzU5d8B6D15sOWnAIR+/M4ytUnXsGrZhkxAnPAdnuX5bI2gJcENN+pu/GEyuQ==\",\"type\":\"exchange.lock\"}",
+      "operation": "4ae3b0f424b37152d0f4ffe92b5d5aae00703d00ea2b63bfa2b961a133f5b2a6",
+      "sequence": "7",
+      "previous": "684b9ebf1d94fbf061bfcfbb6db40b0992e29b7263d7923b5ea26513b6cfd8c1",
+      "signatures": "[{\"key\":\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEKMRXgdKoxptK3dCQ+88Vb4ve0vzU5d8B6D15sOWnAIR+/M4ytUnXsGrZhkxAnPAdnuX5bI2gJcENN+pu/GEyuQ==\",\"signature\":\"MEQCIHUMNKzggmPU6aGVHYK3gweQmHeO4uN7g9z4u4lTD8o1AiAUJHOyiEcXvvWz7iB1RxkRmeStWYLlsUDMFlBIEzM/Aw==\"}]",
+      "entry": "{\"economy\":\"3a303f77a99a230d9a7491393f8e51d8e3a7a33cc45bfd20bb4be7a4a0810955\",\"operation\":\"4ae3b0f424b37152d0f4ffe92b5d5aae00703d00ea2b63bfa2b961a133f5b2a6\",\"previous\":\"684b9ebf1d94fbf061bfcfbb6db40b0992e29b7263d7923b5ea26513b6cfd8c1\",\"sequence\":\"7\",\"signatures\":\"dd5fe768b97d838a744adbbccda32ecd06628622803ce3a52029d2f002eaa9a9\"}",
+      "hash": "2a807f43cb74bba1e856005ee5e4ccc9771779c0a1a5478770d07137f80cd6fc"
+    }
+  ],
+  "invalid": [
+    {
+      "why": "claim at the expiry",
+      "fields": {
+        "type": "exchange.claim",
+        "lock": "e53665c2ad87cf2df895a791927eaad4c74fd330d27f7f90e259ee5162f5be8a",
+        "secret": "0101010101010101010101010101010101010101010101010101010101010101",
+        "time": "1790003600"
+      },
+      "error": "has expired"
+    },
+    {
+      "why": "claim with a wrong secret",
+      "fields": {
+        "type": "exchange.claim",
+        "lock": "e53665c2ad87cf2df895a791927eaad4c74fd330d27f7f90e259ee5162f5be8a",
+        "secret": "0303030303030303030303030303030303030303030303030303030303030303",
+        "time": "1790000000"
+      },
+      "error": "does not match"
+    },
+    {
+      "why": "refund one second before the expiry",
+      "fields": {
+        "type": "exchange.refund",
+        "lock": "ea98acdbe71eacc903ace67227b497a88a06a8c919d6d88f2c0a6bee51c5c5a5",
+        "time": "1789999999"
+      },
+      "error": "has not expired"
+    }
+  ],
+  "state": "{\"economy\":\"3a303f77a99a230d9a7491393f8e51d8e3a7a33cc45bfd20bb4be7a4a0810955\",\"elders\":[\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEhG0oumnzI7cvMdnquUtw7r5wlwkcrqhu997wXXXYZjK6/IfspgylyaUbScx1W4Gpe2spJ656Z1bp3MQLJE0twA==\"],\"elders_version\":\"1\",\"epoch\":\"1\",\"ledger_hash\":\"2a807f43cb74bba1e856005ee5e4ccc9771779c0a1a5478770d07137f80cd6fc\",\"locks\":[{\"amount\":\"30\",\"counter_amount\":\"150\",\"counter_economy\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"counter_server\":\"https://beta.example.com/magic/modules/logos/v1\",\"expires\":\"1790007200\",\"hashlock\":\"83a538df07046f4430303faf09e9c6933306b5e7f4157b5c0cdc35d16f0f9033\",\"id\":\"4ae3b0f424b37152d0f4ffe92b5d5aae00703d00ea2b63bfa2b961a133f5b2a6\",\"recipient\":\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEhG0oumnzI7cvMdnquUtw7r5wlwkcrqhu997wXXXYZjK6/IfspgylyaUbScx1W4Gpe2spJ656Z1bp3MQLJE0twA==\",\"sender\":\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEKMRXgdKoxptK3dCQ+88Vb4ve0vzU5d8B6D15sOWnAIR+/M4ytUnXsGrZhkxAnPAdnuX5bI2gJcENN+pu/GEyuQ==\"}],\"sequence\":\"7\",\"supply\":\"1000\",\"version\":\"1\",\"wallets\":[{\"balance\":\"170\",\"key\":\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEKMRXgdKoxptK3dCQ+88Vb4ve0vzU5d8B6D15sOWnAIR+/M4ytUnXsGrZhkxAnPAdnuX5bI2gJcENN+pu/GEyuQ==\",\"nonce\":\"1\"},{\"balance\":\"800\",\"key\":\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEhG0oumnzI7cvMdnquUtw7r5wlwkcrqhu997wXXXYZjK6/IfspgylyaUbScx1W4Gpe2spJ656Z1bp3MQLJE0twA==\",\"nonce\":\"3\"}]}",
+  "state_hash": "9a317f0fd9577c854c10eec0ada0a95822a2db4efd51778f85447a71bf1c1cc3"
+}

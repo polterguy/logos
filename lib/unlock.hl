@@ -1,0 +1,180 @@
+/*
+ * Ends an outstanding [lock], see SPEC.md 2.7. [type] "exchange.claim" pays the lock to its recipient,
+ * and needs the [secret] whose SHA-256 is the lock's hashlock, before the lock expires.
+ * "exchange.refund" pays it back to its sender, once it has expired. Anybody can submit either one,
+ * because the lock alone decides who gets paid.
+ *
+ * [time] is the unix time the operation is accepted at. A client's request leaves it empty and gets
+ * the server's current time; a replay passes the time its entry recorded, which cannot be in the
+ * future. The server builds the payload, which includes the time, so the ledger commits to it, and
+ * signs nothing: the entry's signatures are the empty array.
+ *
+ * Runs on the caller's open [sqlite.connect], and inside the caller's transaction or lock where
+ * it writes; it never opens a connection itself.
+ */
+.arguments
+   type:string
+   lock:string
+   secret:string
+   time:string
+validators.enum:x:@.arguments/*/type
+   .:exchange.claim
+   .:exchange.refund
+validators.mandatory:x:@.arguments/*/lock
+validators.regex:x:@.arguments/*/lock
+   regex:"^[0-9a-f]{64}$"
+.now
+set-value:x:@.now
+   execute-file:/modules/logos/lib/now.hl
+.time
+if
+   or
+      null:x:@.arguments/*/time
+      eq:x:@.arguments/*/time
+         .:
+   .lambda
+      set-value:x:@.time
+         get-value:x:@.now
+else
+   validators.regex:x:@.arguments/*/time
+      regex:"^[1-9][0-9]{0,11}$"
+   set-value:x:@.time
+      convert:x:@.arguments/*/time
+         type:long
+   if
+      mt:x:@.time
+         get-value:x:@.now
+      .lambda
+         throw:Operation time is in the future
+            public:bool:true
+            status:int:400
+execute-file:/modules/logos/lib/economy.hl
+.economy:x:@execute-file/*/id
+unwrap:x:-
+
+sqlite.read
+   table:locks
+   where
+      and
+         id.eq:x:@.arguments/*/lock
+if
+   not
+      exists:x:@sqlite.read/*
+   .lambda
+      throw:Lock does not exist
+         public:bool:true
+         status:int:404
+.lock
+add:x:@.lock
+   get-nodes:x:@sqlite.read/*/*
+if
+   neq:x:@.lock/*/status
+      .:locked
+   .lambda
+      strings.concat
+         .:"Lock is already "
+         get-value:x:@.lock/*/status
+      throw:x:-
+         public:bool:true
+         status:int:409
+
+// A claim needs the secret before expiry, a refund needs expiry.
+.fields
+   economy:x:@.economy
+   lock:x:@.arguments/*/lock
+   time:x:@.time
+   type:x:@.arguments/*/type
+unwrap:x:@.fields/*
+.status
+.payee
+if
+   eq:x:@.arguments/*/type
+      .:exchange.claim
+   .lambda
+      validators.mandatory:x:@.arguments/*/secret
+      validators.regex:x:@.arguments/*/secret
+         regex:"^[0-9a-f]{64}$"
+      if
+         neq
+            crypto.hash.sha256:x:@.arguments/*/secret
+            get-value:x:@.lock/*/hashlock
+         .lambda
+            throw:Secret does not match the lock's hashlock
+               public:bool:true
+               status:int:400
+      if
+         mte:x:@.time
+            get-value:x:@.lock/*/expires
+         .lambda
+            throw:Lock has expired, it can only be refunded
+               public:bool:true
+               status:int:409
+      insert-before:x:@.fields/*/time
+         .
+            secret:x:@.arguments/*/secret
+      unwrap:x:@.fields/*/secret
+      set-value:x:@.status
+         .:claimed
+      set-value:x:@.payee
+         get-value:x:@.lock/*/recipient
+else
+   if
+      lt:x:@.time
+         get-value:x:@.lock/*/expires
+      .lambda
+         throw:Lock has not expired yet
+            public:bool:true
+            status:int:409
+   set-value:x:@.status
+      .:refunded
+   set-value:x:@.payee
+      get-value:x:@.lock/*/sender
+
+.call
+   fields
+add:x:@.call/*/fields
+   get-nodes:x:@.fields/*
+add:x:+
+   get-nodes:x:@.call/*
+execute-file:/modules/logos/lib/canonical.hl
+.payload:x:@execute-file
+unwrap:x:-
+.operation
+set-value:x:@.operation
+   crypto.hash.sha256:x:@.payload
+
+sqlite.transaction.create
+   .changed
+   set-value:x:@.changed
+      sqlite.update
+         table:locks
+         values
+            status:x:@.status
+            secret:x:@.arguments/*/secret
+         where
+            and
+               id.eq:x:@.lock/*/id
+               status.eq:locked
+   if
+      neq:x:@.changed
+         .:int:1
+      .lambda
+         throw:Lock changed concurrently
+            public:bool:true
+            status:int:409
+   sqlite.execute:"update wallets set balance = balance + @amount where key = @key"
+      @amount:x:@.lock/*/amount
+      @key:x:@.payee
+   execute-file:/modules/logos/lib/append.hl
+      type:x:@.arguments/*/type
+      operation:x:@.operation
+      payload:x:@.payload
+      signatures:[]
+   sqlite.transaction.commit
+yield
+   lock:x:@.lock/*/id
+   status:x:@.status
+   paid:x:@.payee
+   operation:x:@.operation
+   sequence:x:@sqlite.transaction.create/*/execute-file/*/sequence
+   hash:x:@sqlite.transaction.create/*/execute-file/*/hash

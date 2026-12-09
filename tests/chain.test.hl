@@ -165,3 +165,57 @@ execute-file:/modules/logos/tests/helpers/equal.hl
    name:state hash is deterministic
    expected:x:@.first
    actual:x:@.state/*/state_hash
+
+// The genesis names the economy's home server, and the founder signs it.
+execute-file:/modules/logos/lib/economy.hl
+.named
+set-value:x:@.named
+   strings.contains:x:@execute-file/*/genesis
+      .:"\"server\":\"https://alpha.example.com/magic/modules/logos/v1\""
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:genesis names its home server
+   expected:bool:true
+   actual:x:@.named
+
+// A client's genesis must name a valid home server.
+execute-file:/modules/logos/lib/database-create.hl
+   name:logos_test_genesis
+sqlite.connect:logos_test_genesis
+   execute-file:/modules/logos/tests/helpers/key.hl
+   .key:x:@execute-file/*/public
+   unwrap:x:-
+   .bad
+      .
+         why:genesis without a home server
+         contains:server
+      .
+         why:genesis with an http home server
+         server:"http://alpha.example.com/magic/modules/logos/v1"
+         contains:does not conform
+      .
+         why:genesis with an IP address as home server
+         server:"https://10.0.0.1/magic/modules/logos/v1"
+         contains:does not conform
+   for-each:x:@.bad/*
+      .e
+      try
+         add:x:+
+            get-nodes:x:@.dp/#/*/server
+         execute-file:/modules/logos/lib/genesis.hl
+            name:Test Economy
+            currency:Test Coin
+            symbol:TST
+            precision:2
+            initial_supply:1000
+            founder:x:@.key
+            nonce:test-genesis-nonce-0002
+            signature:MEUCIQ
+      .catch
+         set-value:x:@.e
+            get-value:x:@.arguments/*/message
+      execute-file:/modules/logos/tests/helpers/fails.hl
+         name:x:@.dp/#/*/why
+         message:x:@.e
+         contains:x:@.dp/#/*/contains
+sqlite.connections.flush
+io.file.delete:/data/logos_test_genesis.db

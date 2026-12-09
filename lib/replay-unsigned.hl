@@ -1,0 +1,13 @@
+/*
+ * Throws a public 400 unless a replayed entry's [signatures] is the empty array, as for a claim or
+ * a refund, which nobody signs, see SPEC.md 2.7.
+ */
+.arguments
+   signatures:string
+if
+   neq:x:@.arguments/*/signatures
+      .:[]
+   .lambda
+      throw:Entry signatures must be empty for a claim or a refund
+         public:bool:true
+         status:int:400

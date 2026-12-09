@@ -9,10 +9,11 @@
  *     starting from the founder, and the checkpoint must be signed by a majority of that
  *     eldership or their delegates, its epoch must be the one the migrations give, its supply
  *     must be genesis' plus the kept mints, its snapshot must hash to its state hash, and the
- *     snapshot's elders must be that eldership; the snapshot is then installed, with every kept
- *     proposal recorded as executed, so none of them can execute again,
+ *     snapshot's elders must be that eldership; the snapshot, with its outstanding locks, is then
+ *     installed, with every kept proposal recorded as executed, so none of them can execute again,
  *   - every later entry is replayed through lib/replay-entry.hl, which verifies all signatures and rules,
  *   - every wallet's latest delegation or revocation must be signed by that wallet,
+ *   - the balances and the outstanding locks must add up to the supply,
  *   - the resulting state hash must equal the backup's.
  *
  * If the economy migrated, the latest migration becomes "arrived": this server is now the
@@ -430,6 +431,37 @@ sqlite.connect:x:@.arguments/*/database
                      key:x:@.dp/#/*/key
                      balance:x:@.dp/#/*/balance
                      nonce:x:@.dp/#/*/nonce
+            for-each:x:@.snapshot/*/locks/*
+               execute-file:/modules/logos/lib/key.hl
+                  value:x:@.dp/#/*/sender
+               execute-file:/modules/logos/lib/key.hl
+                  value:x:@.dp/#/*/recipient
+               execute-file:/modules/logos/lib/amount.hl
+                  value:x:@.dp/#/*/amount
+               validators.regex:x:@.dp/#/*/id
+                  regex:"^[0-9a-f]{64}$"
+               validators.regex:x:@.dp/#/*/hashlock
+                  regex:"^[0-9a-f]{64}$"
+               validators.regex:x:@.dp/#/*/expires
+                  regex:"^[1-9][0-9]{0,11}$"
+               validators.regex:x:@.dp/#/*/counter_economy
+                  regex:"^[0-9a-f]{64}$"
+               execute-file:/modules/logos/lib/server.hl
+                  value:x:@.dp/#/*/counter_server
+               execute-file:/modules/logos/lib/amount.hl
+                  value:x:@.dp/#/*/counter_amount
+               sqlite.create
+                  table:locks
+                  values
+                     id:x:@.dp/#/*/id
+                     sender:x:@.dp/#/*/sender
+                     recipient:x:@.dp/#/*/recipient
+                     amount:x:@.dp/#/*/amount
+                     hashlock:x:@.dp/#/*/hashlock
+                     expires:x:@.dp/#/*/expires
+                     counter_economy:x:@.dp/#/*/counter_economy
+                     counter_server:x:@.dp/#/*/counter_server
+                     counter_amount:x:@.dp/#/*/counter_amount
             for-each:x:@.elders/*
                sqlite.create
                   table:elders
@@ -569,6 +601,20 @@ sqlite.connect:x:@.arguments/*/database
 
    // Whatever server the economy last moved to, it now lives here.
    sqlite.execute:"update migrations set status = 'arrived' where sequence = (select max(sequence) from migrations)"
+
+   // Every token is in exactly one wallet or one outstanding lock.
+   .total
+   set-value:x:@.total
+      sqlite.scalar:"select (select coalesce(sum(balance), 0) from wallets) + (select coalesce(sum(amount), 0) from locks where status = 'locked') - (select supply from economy)"
+   if
+      neq
+         convert:x:@.total
+            type:long
+         .:long:0
+      .lambda
+         throw:Balances and outstanding locks do not add up to the supply
+            public:bool:true
+            status:int:400
 
    // The result must be the state the backup claims.
    execute-file:/modules/logos/lib/state.hl

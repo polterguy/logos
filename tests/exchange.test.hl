@@ -1,0 +1,754 @@
+
+/*
+ * Native foreign exchange: two economies, ALPHA in "logos_test" and BETA in the scratch database
+ * "logos_test_beta", swap 100 ALPHA for 500 BETA with a lock on each side under one hashlock.
+ * Every lock names the other half of its exchange, and the state carries those counter fields.
+ * Then the activity statistics, refunds, the expiry boundaries, the state machine, and an
+ * outstanding lock surviving a backup, a squash and a restore into "logos_test_restore".
+ */
+.arguments
+
+// ALPHA: Alice founded it and holds 1000, Bob has a wallet.
+execute-file:/modules/logos/tests/helpers/genesis.hl
+.alice
+add:x:@.alice
+   get-nodes:x:@execute-file/*
+execute-file:/modules/logos/tests/helpers/wallet.hl
+   economy:x:@.alice/*/economy
+.bob-alpha
+add:x:@.bob-alpha
+   get-nodes:x:@execute-file/*
+
+// BETA: Bob founded it and holds 1000, Alice has a wallet.
+execute-file:/modules/logos/lib/database-create.hl
+   name:logos_test_beta
+.bob
+.alice-beta
+sqlite.connect:logos_test_beta
+   execute-file:/modules/logos/tests/helpers/genesis.hl
+      server:"https://beta.example.com/magic/modules/logos/v1"
+   add:x:@.bob
+      get-nodes:x:@execute-file/*
+   execute-file:/modules/logos/tests/helpers/wallet.hl
+      economy:x:@.bob/*/economy
+   add:x:@.alice-beta
+      get-nodes:x:@execute-file/*
+
+// Alice's secret, and its hashlock, which both locks use.
+guid.new
+convert:x:@guid.new
+   type:string
+.secret
+set-value:x:@.secret
+   crypto.hash.sha256:x:@convert
+.hashlock
+set-value:x:@.hashlock
+   crypto.hash.sha256:x:@.secret
+.now
+set-value:x:@.now
+   execute-file:/modules/logos/lib/now.hl
+.first-expires
+set-value:x:@.first-expires
+   math.add
+      get-value:x:@.now
+      .:long:7200
+.second-expires
+set-value:x:@.second-expires
+   math.add
+      get-value:x:@.now
+      .:long:3600
+.too-late
+set-value:x:@.too-late
+   math.add
+      get-value:x:@.now
+      .:long:86401
+.expired
+set-value:x:@.expired
+   math.subtract
+      get-value:x:@.now
+      .:long:100
+.before-expiry
+set-value:x:@.before-expiry
+   math.subtract
+      get-value:x:@.expired
+      .:long:1
+.future
+set-value:x:@.future
+   math.add
+      get-value:x:@.now
+      .:long:1000
+
+
+// Alice locks 100 ALPHA for Bob, which leaves her balance but not the supply.
+execute-file:/modules/logos/tests/helpers/lock.hl
+   economy:x:@.alice/*/economy
+   private:x:@.alice/*/private
+   sender:x:@.alice/*/public
+   recipient:x:@.bob-alpha/*/public
+   amount:100
+   counter_economy:x:@.bob/*/economy
+   counter_server:"https://beta.example.com/magic/modules/logos/v1"
+   counter_amount:500
+   hashlock:x:@.hashlock
+   expires:x:@.first-expires
+   nonce:1
+   live:bool:true
+.lock-alpha:x:@execute-file/*/lock
+unwrap:x:-
+.balance
+set-value:x:@.balance
+   execute-file:/modules/logos/tests/helpers/balance.hl
+      key:x:@.alice/*/public
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:balance after lock
+   expected:900
+   actual:x:@.balance
+execute-file:/modules/logos/lib/state.hl
+.state
+add:x:@.state
+   get-nodes:x:@execute-file/*
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:supply after lock
+   expected:1000
+   actual:x:@.state/*/supply
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:lock in state
+   expected:x:@.lock-alpha
+   actual:x:@.state/*/locks/0/*/id
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:locked amount in state
+   expected:100
+   actual:x:@.state/*/locks/0/*/amount
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:other half's economy in state
+   expected:x:@.bob/*/economy
+   actual:x:@.state/*/locks/0/*/counter_economy
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:other half's amount in state
+   expected:500
+   actual:x:@.state/*/locks/0/*/counter_amount
+
+
+// Locked tokens cannot be spent.
+.e
+try
+   execute-file:/modules/logos/tests/helpers/transfer.hl
+      economy:x:@.alice/*/economy
+      private:x:@.alice/*/private
+      sender:x:@.alice/*/public
+      recipient:x:@.bob-alpha/*/public
+      amount:901
+      nonce:2
+.catch
+   set-value:x:@.e
+      get-value:x:@.arguments/*/message
+execute-file:/modules/logos/tests/helpers/fails.hl
+   name:spending locked tokens
+   message:x:@.e
+   contains:Insufficient funds
+.e
+try
+   execute-file:/modules/logos/tests/helpers/lock.hl
+      economy:x:@.alice/*/economy
+      private:x:@.alice/*/private
+      sender:x:@.alice/*/public
+      recipient:x:@.bob-alpha/*/public
+      amount:901
+      counter_economy:x:@.bob/*/economy
+      counter_server:"https://beta.example.com/magic/modules/logos/v1"
+      counter_amount:500
+      hashlock:x:@.hashlock
+      expires:x:@.first-expires
+      nonce:2
+      live:bool:true
+.catch
+   set-value:x:@.e
+      get-value:x:@.arguments/*/message
+execute-file:/modules/logos/tests/helpers/fails.hl
+   name:locking more than the balance
+   message:x:@.e
+   contains:Insufficient funds
+
+
+// A lock uses the sender's transfer nonce, so it can never be replayed.
+.e
+try
+   execute-file:/modules/logos/tests/helpers/lock.hl
+      economy:x:@.alice/*/economy
+      private:x:@.alice/*/private
+      sender:x:@.alice/*/public
+      recipient:x:@.bob-alpha/*/public
+      amount:100
+      counter_economy:x:@.bob/*/economy
+      counter_server:"https://beta.example.com/magic/modules/logos/v1"
+      counter_amount:500
+      hashlock:x:@.hashlock
+      expires:x:@.first-expires
+      nonce:1
+      live:bool:true
+.catch
+   set-value:x:@.e
+      get-value:x:@.arguments/*/message
+execute-file:/modules/logos/tests/helpers/fails.hl
+   name:replayed lock
+   message:x:@.e
+   contains:Wrong nonce
+
+
+// A live lock must expire in the future, and at most 24 hours from now.
+.e
+try
+   execute-file:/modules/logos/tests/helpers/lock.hl
+      economy:x:@.alice/*/economy
+      private:x:@.alice/*/private
+      sender:x:@.alice/*/public
+      recipient:x:@.bob-alpha/*/public
+      amount:10
+      counter_economy:x:@.bob/*/economy
+      counter_server:"https://beta.example.com/magic/modules/logos/v1"
+      counter_amount:500
+      hashlock:x:@.hashlock
+      expires:x:@.now
+      nonce:2
+      live:bool:true
+.catch
+   set-value:x:@.e
+      get-value:x:@.arguments/*/message
+execute-file:/modules/logos/tests/helpers/fails.hl
+   name:lock expiring now
+   message:x:@.e
+   contains:at most 24 hours
+.e
+try
+   execute-file:/modules/logos/tests/helpers/lock.hl
+      economy:x:@.alice/*/economy
+      private:x:@.alice/*/private
+      sender:x:@.alice/*/public
+      recipient:x:@.bob-alpha/*/public
+      amount:10
+      counter_economy:x:@.bob/*/economy
+      counter_server:"https://beta.example.com/magic/modules/logos/v1"
+      counter_amount:500
+      hashlock:x:@.hashlock
+      expires:x:@.too-late
+      nonce:2
+      live:bool:true
+.catch
+   set-value:x:@.e
+      get-value:x:@.arguments/*/message
+execute-file:/modules/logos/tests/helpers/fails.hl
+   name:lock expiring after 24 hours
+   message:x:@.e
+   contains:at most 24 hours
+
+
+// A lock signed for another economy is rejected.
+.e
+try
+   execute-file:/modules/logos/tests/helpers/lock.hl
+      economy:x:@.bob/*/economy
+      private:x:@.alice/*/private
+      sender:x:@.alice/*/public
+      recipient:x:@.bob-alpha/*/public
+      amount:10
+      counter_economy:x:@.bob/*/economy
+      counter_server:"https://beta.example.com/magic/modules/logos/v1"
+      counter_amount:500
+      hashlock:x:@.hashlock
+      expires:x:@.first-expires
+      nonce:2
+      live:bool:true
+.catch
+   set-value:x:@.e
+      get-value:x:@.arguments/*/message
+execute-file:/modules/logos/tests/helpers/fails.hl
+   name:lock signed for another economy
+   message:x:@.e
+   contains:Signature does not verify
+
+
+// The other half must be named by an economy id and a public https URL.
+.e
+try
+   execute-file:/modules/logos/tests/helpers/lock.hl
+      economy:x:@.alice/*/economy
+      private:x:@.alice/*/private
+      sender:x:@.alice/*/public
+      recipient:x:@.bob-alpha/*/public
+      amount:10
+      counter_economy:x:@.bob/*/economy
+      counter_server:"http://beta.example.com/magic/modules/logos/v1"
+      counter_amount:50
+      hashlock:x:@.hashlock
+      expires:x:@.first-expires
+      nonce:2
+      live:bool:true
+.catch
+   set-value:x:@.e
+      get-value:x:@.arguments/*/message
+execute-file:/modules/logos/tests/helpers/fails.hl
+   name:other half on plain http
+   message:x:@.e
+   contains:does not conform
+.e
+try
+   execute-file:/modules/logos/tests/helpers/lock.hl
+      economy:x:@.alice/*/economy
+      private:x:@.alice/*/private
+      sender:x:@.alice/*/public
+      recipient:x:@.bob-alpha/*/public
+      amount:10
+      counter_economy:BETA
+      counter_server:"https://beta.example.com/magic/modules/logos/v1"
+      counter_amount:50
+      hashlock:x:@.hashlock
+      expires:x:@.first-expires
+      nonce:2
+      live:bool:true
+.catch
+   set-value:x:@.e
+      get-value:x:@.arguments/*/message
+execute-file:/modules/logos/tests/helpers/fails.hl
+   name:other half named by a symbol instead of an id
+   message:x:@.e
+   contains:does not conform
+
+
+// Bob checked Alice's lock, and locks 500 BETA for Alice under the same hashlock, expiring earlier.
+.lock-beta
+.revealed
+sqlite.connect:logos_test_beta
+   execute-file:/modules/logos/tests/helpers/lock.hl
+      economy:x:@.bob/*/economy
+      private:x:@.bob/*/private
+      sender:x:@.bob/*/public
+      recipient:x:@.alice-beta/*/public
+      amount:500
+      counter_economy:x:@.alice/*/economy
+      counter_server:"https://alpha.example.com/magic/modules/logos/v1"
+      counter_amount:100
+      hashlock:x:@.hashlock
+      expires:x:@.second-expires
+      nonce:1
+      live:bool:true
+   set-value:x:@.lock-beta
+      get-value:x:@execute-file/*/lock
+
+   // A wrong secret, an early refund and a malformed secret are rejected.
+   .e
+   try
+      execute-file:/modules/logos/lib/unlock.hl
+         type:exchange.claim
+         lock:x:@.lock-beta
+         secret:x:@.hashlock
+   .catch
+      set-value:x:@.e
+         get-value:x:@.arguments/*/message
+   execute-file:/modules/logos/tests/helpers/fails.hl
+      name:wrong secret
+      message:x:@.e
+      contains:does not match
+   .e
+   try
+      execute-file:/modules/logos/lib/unlock.hl
+         type:exchange.claim
+         lock:x:@.lock-beta
+         secret:abc
+   .catch
+      set-value:x:@.e
+         get-value:x:@.arguments/*/message
+   execute-file:/modules/logos/tests/helpers/fails.hl
+      name:malformed secret
+      message:x:@.e
+      contains:does not conform
+   .e
+   try
+      execute-file:/modules/logos/lib/unlock.hl
+         type:exchange.refund
+         lock:x:@.lock-beta
+   .catch
+      set-value:x:@.e
+         get-value:x:@.arguments/*/message
+   execute-file:/modules/logos/tests/helpers/fails.hl
+      name:refund before expiry
+      message:x:@.e
+      contains:has not expired
+
+   // Alice claims the BETA lock with her secret, which reveals it.
+   execute-file:/modules/logos/lib/unlock.hl
+      type:exchange.claim
+      lock:x:@.lock-beta
+      secret:x:@.secret
+   .balance
+   set-value:x:@.balance
+      execute-file:/modules/logos/tests/helpers/balance.hl
+         key:x:@.alice-beta/*/public
+   execute-file:/modules/logos/tests/helpers/equal.hl
+      name:Alice's BETA after claim
+      expected:500
+      actual:x:@.balance
+   execute-file:/modules/logos/lib/state.hl
+   .state
+   add:x:@.state
+      get-nodes:x:@execute-file/*
+   execute-file:/modules/logos/tests/helpers/equal.hl
+      name:BETA supply after claim
+      expected:1000
+      actual:x:@.state/*/supply
+   if
+      exists:x:@.state/*/locks
+      .lambda
+         throw:A claimed lock is still in the state
+
+   // A claimed lock cannot be claimed or refunded again.
+   .e
+   try
+      execute-file:/modules/logos/lib/unlock.hl
+         type:exchange.claim
+         lock:x:@.lock-beta
+         secret:x:@.secret
+   .catch
+      set-value:x:@.e
+         get-value:x:@.arguments/*/message
+   execute-file:/modules/logos/tests/helpers/fails.hl
+      name:second claim
+      message:x:@.e
+      contains:already claimed
+   .e
+   try
+      execute-file:/modules/logos/lib/unlock.hl
+         type:exchange.refund
+         lock:x:@.lock-beta
+   .catch
+      set-value:x:@.e
+         get-value:x:@.arguments/*/message
+   execute-file:/modules/logos/tests/helpers/fails.hl
+      name:refund after claim
+      message:x:@.e
+      contains:already claimed
+
+   // Bob's client reads the revealed secret from the BETA lock.
+   sqlite.read
+      table:locks
+      columns
+         secret
+      where
+         and
+            id.eq:x:@.lock-beta
+   set-value:x:@.revealed
+      get-value:x:@sqlite.read/*/*/secret
+
+
+// Anybody can relay the revealed secret to ALPHA, and it pays Bob there.
+execute-file:/modules/logos/lib/unlock.hl
+   type:exchange.claim
+   lock:x:@.lock-alpha
+   secret:x:@.revealed
+.balance
+set-value:x:@.balance
+   execute-file:/modules/logos/tests/helpers/balance.hl
+      key:x:@.bob-alpha/*/public
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:Bob's ALPHA after claim
+   expected:100
+   actual:x:@.balance
+.balance
+set-value:x:@.balance
+   execute-file:/modules/logos/tests/helpers/balance.hl
+      key:x:@.alice/*/public
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:Alice's ALPHA after the exchange
+   expected:900
+   actual:x:@.balance
+sqlite.connect:logos_test_beta
+   .balance
+   set-value:x:@.balance
+      execute-file:/modules/logos/tests/helpers/balance.hl
+         key:x:@.bob/*/public
+   execute-file:/modules/logos/tests/helpers/equal.hl
+      name:Bob's BETA after the exchange
+      expected:500
+      actual:x:@.balance
+
+
+// Activity: Alice's ALPHA saw one lock each from Alice and from nobody else, and one claim.
+execute-file:/modules/logos/lib/stats.hl
+.stats
+add:x:@.stats
+   get-nodes:x:@execute-file/*
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:active wallets
+   expected:1
+   actual:x:@.stats/*/active_wallets_30d
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:claims in stats
+   expected:1
+   actual:x:@.stats/*/claims_30d
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:outstanding locks in stats
+   expected:0
+   actual:x:@.stats/*/locks_outstanding
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:wallets in stats
+   expected:2
+   actual:x:@.stats/*/wallets
+
+
+// An expired lock: claiming at its expiry fails, refunding one second earlier fails, then it refunds.
+.secret2
+set-value:x:@.secret2
+   crypto.hash.sha256:x:@.hashlock
+.hashlock2
+set-value:x:@.hashlock2
+   crypto.hash.sha256:x:@.secret2
+execute-file:/modules/logos/tests/helpers/lock.hl
+   economy:x:@.alice/*/economy
+   private:x:@.alice/*/private
+   sender:x:@.alice/*/public
+   recipient:x:@.bob-alpha/*/public
+   amount:50
+   counter_economy:x:@.bob/*/economy
+   counter_server:"https://beta.example.com/magic/modules/logos/v1"
+   counter_amount:500
+   hashlock:x:@.hashlock2
+   expires:x:@.expired
+   nonce:2
+   live:bool:false
+.lock-expired:x:@execute-file/*/lock
+unwrap:x:-
+.e
+try
+   execute-file:/modules/logos/lib/unlock.hl
+      type:exchange.claim
+      lock:x:@.lock-expired
+      secret:x:@.secret2
+      time:x:@.expired
+.catch
+   set-value:x:@.e
+      get-value:x:@.arguments/*/message
+execute-file:/modules/logos/tests/helpers/fails.hl
+   name:claim at expiry
+   message:x:@.e
+   contains:has expired
+.e
+try
+   execute-file:/modules/logos/lib/unlock.hl
+      type:exchange.refund
+      lock:x:@.lock-expired
+      time:x:@.before-expiry
+.catch
+   set-value:x:@.e
+      get-value:x:@.arguments/*/message
+execute-file:/modules/logos/tests/helpers/fails.hl
+   name:refund one second before expiry
+   message:x:@.e
+   contains:has not expired
+.e
+try
+   execute-file:/modules/logos/lib/unlock.hl
+      type:exchange.refund
+      lock:x:@.lock-expired
+      time:x:@.future
+.catch
+   set-value:x:@.e
+      get-value:x:@.arguments/*/message
+execute-file:/modules/logos/tests/helpers/fails.hl
+   name:operation time in the future
+   message:x:@.e
+   contains:in the future
+execute-file:/modules/logos/lib/unlock.hl
+   type:exchange.refund
+   lock:x:@.lock-expired
+   time:x:@.expired
+.balance
+set-value:x:@.balance
+   execute-file:/modules/logos/tests/helpers/balance.hl
+      key:x:@.alice/*/public
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:balance after refund
+   expected:900
+   actual:x:@.balance
+.e
+try
+   execute-file:/modules/logos/lib/unlock.hl
+      type:exchange.claim
+      lock:x:@.lock-expired
+      secret:x:@.secret2
+.catch
+   set-value:x:@.e
+      get-value:x:@.arguments/*/message
+execute-file:/modules/logos/tests/helpers/fails.hl
+   name:claim after refund
+   message:x:@.e
+   contains:already refunded
+.e
+try
+   execute-file:/modules/logos/lib/unlock.hl
+      type:exchange.refund
+      lock:x:@.lock-expired
+.catch
+   set-value:x:@.e
+      get-value:x:@.arguments/*/message
+execute-file:/modules/logos/tests/helpers/fails.hl
+   name:second refund
+   message:x:@.e
+   contains:already refunded
+
+
+// One more expired lock stays outstanding through a backup, a squash and a restore.
+execute-file:/modules/logos/tests/helpers/lock.hl
+   economy:x:@.alice/*/economy
+   private:x:@.alice/*/private
+   sender:x:@.alice/*/public
+   recipient:x:@.bob-alpha/*/public
+   amount:70
+   counter_economy:x:@.bob/*/economy
+   counter_server:"https://beta.example.com/magic/modules/logos/v1"
+   counter_amount:500
+   hashlock:x:@.hashlock2
+   expires:x:@.expired
+   nonce:3
+   live:bool:false
+.lock-open:x:@execute-file/*/lock
+unwrap:x:-
+
+// A full backup replays every lock, claim and refund to the same state.
+execute-file:/modules/logos/lib/backup.hl
+.backup
+add:x:@.backup
+   get-nodes:x:@execute-file/*
+.call
+   database:logos_test_restore
+   backup
+add:x:@.call/*/backup
+   get-nodes:x:@.backup/*
+add:x:+
+   get-nodes:x:@.call/*
+execute-file:/modules/logos/lib/restore.hl
+.restored
+add:x:@.restored
+   get-nodes:x:@execute-file/*
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:state hash restored from genesis
+   expected:x:@.backup/*/state_hash
+   actual:x:@.restored/*/state_hash
+
+// A backup whose claim carries another secret, with every hash recomputed, is rejected. Entry 3 is
+// the claim of Alice's first lock.
+.bad
+add:x:@.bad
+   get-nodes:x:@.backup/*
+json2lambda:x:@.bad/*/entries/3/*/payload
+set-value:x:@.bad/*/entries/3/*/payload
+   strings.replace:x:@.bad/*/entries/3/*/payload
+      get-value:x:@json2lambda/*/secret
+      get-value:x:@.hashlock
+set-value:x:@.bad/*/entries/3/*/operation
+   crypto.hash.sha256:x:@.bad/*/entries/3/*/payload
+set-value:x:@.bad/*/entries/3/*/hash
+   execute-file:/modules/logos/tests/helpers/reseal.hl
+      economy:x:@.alice/*/economy
+      operation:x:@.bad/*/entries/3/*/operation
+      previous:x:@.bad/*/entries/3/*/previous
+      sequence:x:@.bad/*/entries/3/*/sequence
+      signatures:[]
+add:x:+/*/backup
+   get-nodes:x:@.bad/*
+execute-file:/modules/logos/tests/helpers/restore-fails.hl
+   name:claim with a forged secret
+   contains:does not match
+   backup
+
+// Squashing a checkpoint deletes the exchange entries but keeps the outstanding lock in the state.
+execute-file:/modules/logos/tests/helpers/ratify.hl
+   signers
+      .
+         public:x:@.alice/*/public
+         private:x:@.alice/*/private
+.cp
+add:x:@.cp
+   get-nodes:x:@execute-file/*
+execute-file:/modules/logos/lib/squash-request.hl
+   checkpoint:x:@.cp/*/id
+.squash:x:@execute-file/*/payload
+unwrap:x:-
+.signature
+set-value:x:@.signature
+   execute-file:/modules/logos/tests/helpers/sign.hl
+      payload:x:@.squash
+      key:x:@.alice/*/private
+execute-file:/modules/logos/lib/squash-sign.hl
+   checkpoint:x:@.cp/*/id
+   elder:x:@.alice/*/public
+   signature:x:@.signature
+.kept
+set-value:x:@.kept
+   sqlite.scalar:"select count(*) from ledger where type like 'exchange.%'"
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:exchange entries after squash
+   expected:0
+   actual:x:@.kept
+execute-file:/modules/logos/lib/backup.hl
+.squashed
+add:x:@.squashed
+   get-nodes:x:@execute-file/*
+.call
+   database:logos_test_restore
+   backup
+add:x:@.call/*/backup
+   get-nodes:x:@.squashed/*
+add:x:+
+   get-nodes:x:@.call/*
+execute-file:/modules/logos/lib/restore.hl
+.restored
+add:x:@.restored
+   get-nodes:x:@execute-file/*
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:state hash restored from squash
+   expected:x:@.backup/*/state_hash
+   actual:x:@.restored/*/state_hash
+
+// The restored server refunds the outstanding lock, and nothing else.
+sqlite.connect:logos_test_restore
+   execute-file:/modules/logos/lib/unlock.hl
+      type:exchange.refund
+      lock:x:@.lock-open
+   .balance
+   set-value:x:@.balance
+      execute-file:/modules/logos/tests/helpers/balance.hl
+         key:x:@.alice/*/public
+   execute-file:/modules/logos/tests/helpers/equal.hl
+      name:balance after refund on the restored server
+      expected:900
+      actual:x:@.balance
+   .e
+   try
+      execute-file:/modules/logos/lib/unlock.hl
+         type:exchange.refund
+         lock:x:@.lock-expired
+   .catch
+      set-value:x:@.e
+         get-value:x:@.arguments/*/message
+   execute-file:/modules/logos/tests/helpers/fails.hl
+      name:refund of a lock finished before the squash
+      message:x:@.e
+      contains:Lock does not exist
+
+// A squashed backup whose snapshot changes a lock's recipient is rejected.
+.bad
+add:x:@.bad
+   get-nodes:x:@.squashed/*
+set-value:x:@.bad/*/checkpoint/*/snapshot
+   strings.replace:x:@.bad/*/checkpoint/*/snapshot
+      get-value:x:@.bob-alpha/*/public
+      get-value:x:@.alice/*/public
+add:x:+/*/backup
+   get-nodes:x:@.bad/*
+execute-file:/modules/logos/tests/helpers/restore-fails.hl
+   name:snapshot with a changed lock
+   contains:Checkpoint does not match
+   backup
+
+sqlite.connections.flush
+io.file.delete:/data/logos_test_beta.db
+io.file.delete:/data/logos_test_restore.db

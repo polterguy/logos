@@ -1,0 +1,26 @@
+/*
+ * Locks tokens for a recipient under a hashlock until an expiry, authorised by the sender's
+ * signature, the first step of native foreign exchange, with the sender's signed pointer to the
+ * other half of the exchange. See SPEC.md, "exchange.lock".
+ */
+.arguments
+   sender:string
+   recipient:string
+   amount:string
+   counter_economy:string
+   counter_server:string
+   counter_amount:string
+   hashlock:string
+   expires:string
+   nonce:string
+   signature:string
+execution.throttle:logos.write
+
+semaphore:logos
+   sqlite.connect:logos
+      execute-file:/modules/logos/lib/writable.hl
+      add:x:+
+         get-nodes:x:@.arguments/*
+      execute-file:/modules/logos/lib/lock.hl
+         live:bool:true
+      return-nodes:x:-/*

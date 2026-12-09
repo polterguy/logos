@@ -18,27 +18,31 @@ validators.default:x:@.arguments
 validators.integer:x:@.arguments/*/limit
    min:1
    max:100
+.read
+   table:checkpoints
+   columns
+      id
+      sequence
+      payload
+      previous
+      status
+      squash
+      created
+   order:sequence
+   direction:desc
+   offset:x:@.arguments/*/offset
+   limit:x:@.arguments/*/limit
+   where
+      and
+if
+   exists:x:@.arguments/*/status
+   .lambda
+      add:x:@.read/*/where/*/and
+         .
+            status.eq:x:@.arguments/*/status
+      unwrap:x:@.read/*/where/*/and/*
 sqlite.connect:logos
+   add:x:+
+      get-nodes:x:@.read/*
    sqlite.read
-      table:checkpoints
-      columns
-         id
-         sequence
-         payload
-         previous
-         status
-         squash
-         created
-      order:sequence
-      direction:desc
-      offset:x:@.arguments/*/offset
-      limit:x:@.arguments/*/limit
-      where
-         and
-   if
-      exists:x:@.arguments/*/status
-      .lambda
-         add:x:@sqlite.read/*/where/*/and
-            .
-               status.eq:x:@.arguments/*/status
    return-nodes:x:@sqlite.read/*

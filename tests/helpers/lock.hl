@@ -1,0 +1,52 @@
+/*
+ * Test client helper: builds, signs and submits a lock of [amount] from [sender] for [recipient] in
+ * [economy] under [hashlock] until [expires], for [counter_amount] in economy [counter_economy] at
+ * [counter_server], signed with [private], using [nonce]. [live] is passed on, so a test can create
+ * a lock that has already expired by leaving it false. Returns the lock's result.
+ */
+.arguments
+   economy:string
+   private:string
+   sender:string
+   recipient:string
+   amount:string
+   counter_economy:string
+   counter_server:string
+   counter_amount:string
+   hashlock:string
+   expires:string
+   nonce:string
+   live:bool
+.payload
+set-value:x:@.payload
+   execute-file:/modules/logos/lib/canonical.hl
+      fields
+         amount:x:@.arguments/*/amount
+         counter_amount:x:@.arguments/*/counter_amount
+         counter_economy:x:@.arguments/*/counter_economy
+         counter_server:x:@.arguments/*/counter_server
+         economy:x:@.arguments/*/economy
+         expires:x:@.arguments/*/expires
+         hashlock:x:@.arguments/*/hashlock
+         nonce:x:@.arguments/*/nonce
+         recipient:x:@.arguments/*/recipient
+         sender:x:@.arguments/*/sender
+         type:exchange.lock
+.signature
+set-value:x:@.signature
+   execute-file:/modules/logos/tests/helpers/sign.hl
+      payload:x:@.payload
+      key:x:@.arguments/*/private
+execute-file:/modules/logos/lib/lock.hl
+   sender:x:@.arguments/*/sender
+   recipient:x:@.arguments/*/recipient
+   amount:x:@.arguments/*/amount
+   counter_economy:x:@.arguments/*/counter_economy
+   counter_server:x:@.arguments/*/counter_server
+   counter_amount:x:@.arguments/*/counter_amount
+   hashlock:x:@.arguments/*/hashlock
+   expires:x:@.arguments/*/expires
+   nonce:x:@.arguments/*/nonce
+   signature:x:@.signature
+   live:x:@.arguments/*/live
+return-nodes:x:-/*

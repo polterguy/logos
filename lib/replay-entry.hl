@@ -3,7 +3,8 @@
  * of this database's ledger head, see SPEC.md 7. Trusts nothing in it: the entry must extend the head,
  * its operation id must be the SHA-256 of its canonical payload, and its hash must be the entry hash
  * of SPEC.md 3. The operation then runs through the same file a client's request runs through, which
- * verifies every signature and every rule again. Proposals run through lib/replay-proposal.hl.
+ * verifies every signature and every rule again. Proposals run through lib/replay-proposal.hl. A
+ * replayed claim or refund is checked against the time its payload records, never the current time.
  * Returns the new head's [sequence] and [hash].
  *
  * Every check that can fail happens before the operation's own transaction commits, so a rejected
@@ -121,7 +122,7 @@ switch:x:@.entry/*/type
    case:genesis
       execute-file:/modules/logos/lib/payload.hl
          payload:x:@.entry/*/payload
-         names:currency,founder,initial_supply,name,nonce,precision,symbol,type,version
+         names:currency,founder,initial_supply,name,nonce,precision,server,symbol,type,version
       .fields
       add:x:@.fields
          get-nodes:x:@execute-file/*
@@ -148,6 +149,7 @@ switch:x:@.entry/*/type
          initial_supply:x:@.fields/*/initial_supply
          founder:x:@.fields/*/founder
          nonce:x:@.fields/*/nonce
+         server:x:@.fields/*/server
          signature:x:@.signature
    case:wallet.create
       execute-file:/modules/logos/lib/payload.hl
@@ -191,6 +193,72 @@ switch:x:@.entry/*/type
          amount:x:@.fields/*/amount
          nonce:x:@.fields/*/nonce
          signature:x:@.signature
+
+   case:exchange.lock
+      execute-file:/modules/logos/lib/payload.hl
+         payload:x:@.entry/*/payload
+         names:amount,counter_amount,counter_economy,counter_server,economy,expires,hashlock,nonce,recipient,sender,type
+      .fields
+      add:x:@.fields
+         get-nodes:x:@execute-file/*
+      execute-file:/modules/logos/lib/replay-type.hl
+         type:x:@.fields/*/type
+         expected:exchange.lock
+         economy:x:@.fields/*/economy
+      .signature
+      set-value:x:@.signature
+         execute-file:/modules/logos/lib/replay-signature.hl
+            signatures:x:@.entry/*/signatures
+            key:x:@.fields/*/sender
+      execute-file:/modules/logos/lib/lock.hl
+         sender:x:@.fields/*/sender
+         recipient:x:@.fields/*/recipient
+         amount:x:@.fields/*/amount
+         counter_economy:x:@.fields/*/counter_economy
+         counter_server:x:@.fields/*/counter_server
+         counter_amount:x:@.fields/*/counter_amount
+         hashlock:x:@.fields/*/hashlock
+         expires:x:@.fields/*/expires
+         nonce:x:@.fields/*/nonce
+         signature:x:@.signature
+         live:bool:false
+
+   case:exchange.claim
+      execute-file:/modules/logos/lib/payload.hl
+         payload:x:@.entry/*/payload
+         names:economy,lock,secret,time,type
+      .fields
+      add:x:@.fields
+         get-nodes:x:@execute-file/*
+      execute-file:/modules/logos/lib/replay-type.hl
+         type:x:@.fields/*/type
+         expected:exchange.claim
+         economy:x:@.fields/*/economy
+      execute-file:/modules/logos/lib/replay-unsigned.hl
+         signatures:x:@.entry/*/signatures
+      execute-file:/modules/logos/lib/unlock.hl
+         type:exchange.claim
+         lock:x:@.fields/*/lock
+         secret:x:@.fields/*/secret
+         time:x:@.fields/*/time
+
+   case:exchange.refund
+      execute-file:/modules/logos/lib/payload.hl
+         payload:x:@.entry/*/payload
+         names:economy,lock,time,type
+      .fields
+      add:x:@.fields
+         get-nodes:x:@execute-file/*
+      execute-file:/modules/logos/lib/replay-type.hl
+         type:x:@.fields/*/type
+         expected:exchange.refund
+         economy:x:@.fields/*/economy
+      execute-file:/modules/logos/lib/replay-unsigned.hl
+         signatures:x:@.entry/*/signatures
+      execute-file:/modules/logos/lib/unlock.hl
+         type:exchange.refund
+         lock:x:@.fields/*/lock
+         time:x:@.fields/*/time
 
    default
       add:x:+

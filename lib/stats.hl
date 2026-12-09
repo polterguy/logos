@@ -1,0 +1,43 @@
+/*
+ * Returns activity statistics for the economy, see SPEC.md 9.1: the [supply], the number of
+ * [wallets], and, over the last 7 and 30 days, the transfers ([transfers_7d], [transfers_30d]), the
+ * distinct wallets that sent a transfer or a lock ([active_wallets_30d]), and the completed claims
+ * and refunds ([claims_30d], [refunds_30d]), plus the outstanding locks ([locks_outstanding]) and
+ * the tokens in them ([locked_amount]).
+ *
+ * The windows use the time this server stored each ledger entry, which is not signed. A squash
+ * removes the entries it covers, and a restore stores every replayed entry at the time of the
+ * restore, so the counts describe what this server holds and saw, not a verified history.
+ *
+ * Runs on the caller's open [sqlite.connect]; it never opens a connection itself.
+ */
+.arguments
+execute-file:/modules/logos/lib/economy.hl
+.result
+   supply:x:@execute-file/*/supply
+   wallets
+   transfers_7d
+   transfers_30d
+   active_wallets_30d
+   claims_30d
+   refunds_30d
+   locks_outstanding
+   locked_amount
+unwrap:x:@.result/*
+set-value:x:@.result/*/wallets
+   sqlite.scalar:select count(*) from wallets
+set-value:x:@.result/*/transfers_7d
+   sqlite.scalar:"select count(*) from ledger where type = 'transfer' and created >= datetime('now', '-7 days')"
+set-value:x:@.result/*/transfers_30d
+   sqlite.scalar:"select count(*) from ledger where type = 'transfer' and created >= datetime('now', '-30 days')"
+set-value:x:@.result/*/active_wallets_30d
+   sqlite.scalar:"select count(distinct json_extract(payload, '$.sender')) from ledger where type in ('transfer', 'exchange.lock') and created >= datetime('now', '-30 days')"
+set-value:x:@.result/*/claims_30d
+   sqlite.scalar:"select count(*) from ledger where type = 'exchange.claim' and created >= datetime('now', '-30 days')"
+set-value:x:@.result/*/refunds_30d
+   sqlite.scalar:"select count(*) from ledger where type = 'exchange.refund' and created >= datetime('now', '-30 days')"
+set-value:x:@.result/*/locks_outstanding
+   sqlite.scalar:"select count(*) from locks where status = 'locked'"
+set-value:x:@.result/*/locked_amount
+   sqlite.scalar:"select coalesce(sum(amount), 0) from locks where status = 'locked'"
+return-nodes:x:@.result/*

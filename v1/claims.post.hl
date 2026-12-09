@@ -1,0 +1,18 @@
+/*
+ * Claims a lock for its recipient with the secret whose SHA-256 is its hashlock, before it expires.
+ * Anybody holding the secret can submit it, because the lock decides who gets paid.
+ * See SPEC.md, "exchange.claim".
+ */
+.arguments
+   lock:string
+   secret:string
+execution.throttle:logos.write
+
+semaphore:logos
+   sqlite.connect:logos
+      execute-file:/modules/logos/lib/writable.hl
+      execute-file:/modules/logos/lib/unlock.hl
+         type:exchange.claim
+         lock:x:@.arguments/*/lock
+         secret:x:@.arguments/*/secret
+      return-nodes:x:-/*

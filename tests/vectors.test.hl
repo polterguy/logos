@@ -96,3 +96,83 @@ set-value:x:@.signature
 crypto.ec.verify:interop
    public-key:x:@.v/*/keys/*/bob/*/public
    signature:x:@.signature
+
+
+/*
+ * test-vectors/exchange-v1.json continues the same ledger with two locks, a claim, a refund and a
+ * third lock left outstanding, also produced outside Magic. The invalid claims and refunds run
+ * after the first two locks, and are rejected with the expected errors.
+ */
+io.file.load:/modules/logos/test-vectors/exchange-v1.json
+json2lambda:x:-
+.x
+add:x:@.x
+   get-nodes:x:@json2lambda/*
+for-each:x:@.x/*/operations/*
+   if
+      eq:x:@.dp/#/*/type
+         .:exchange.lock
+      .lambda
+         add:x:+
+            get-nodes:x:@.dp/#/*/fields/*
+         execute-file:/modules/logos/lib/lock.hl
+            live:bool:false
+   else
+      add:x:+
+         get-nodes:x:@.dp/#/*/fields/*
+      execute-file:/modules/logos/lib/unlock.hl
+         type:x:@.dp/#/*/type
+   if
+      eq:x:@.dp/#/*/sequence
+         .:4
+      .lambda
+         for-each:x:@.x/*/invalid/*
+            .e
+            try
+               add:x:+
+                  get-nodes:x:@.dp/#/*/fields/*
+               execute-file:/modules/logos/lib/unlock.hl
+            .catch
+               set-value:x:@.e
+                  get-value:x:@.arguments/*/message
+            execute-file:/modules/logos/tests/helpers/fails.hl
+               name:x:@.dp/#/*/why
+               message:x:@.e
+               contains:x:@.dp/#/*/error
+   sqlite.read
+      table:ledger
+      where
+         and
+            sequence.eq:x:@.dp/#/*/sequence
+   execute-file:/modules/logos/tests/helpers/equal.hl
+      name:exchange payload
+      expected:x:@.dp/#/*/payload
+      actual:x:@sqlite.read/*/*/payload
+   execute-file:/modules/logos/tests/helpers/equal.hl
+      name:exchange signatures
+      expected:x:@.dp/#/*/signatures
+      actual:x:@sqlite.read/*/*/signatures
+   execute-file:/modules/logos/tests/helpers/equal.hl
+      name:exchange operation id
+      expected:x:@.dp/#/*/operation
+      actual:x:@sqlite.read/*/*/operation
+   execute-file:/modules/logos/tests/helpers/equal.hl
+      name:exchange entry hash
+      expected:x:@.dp/#/*/hash
+      actual:x:@sqlite.read/*/*/hash
+execute-file:/modules/logos/lib/state.hl
+.state
+add:x:@.state
+   get-nodes:x:@execute-file/*
+.hash:x:@.state/*/state_hash
+unwrap:x:-
+remove-nodes:x:@.state/*/state_hash
+lambda2json:x:@.state/*
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:exchange state json
+   expected:x:@.x/*/state
+   actual:x:@lambda2json
+execute-file:/modules/logos/tests/helpers/equal.hl
+   name:exchange state hash
+   expected:x:@.x/*/state_hash
+   actual:x:@.hash

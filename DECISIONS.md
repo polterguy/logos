@@ -178,3 +178,81 @@ overruled; SPEC.md is then updated with it.
     holds a lock that makes a concurrent write wait and then fail. Write-ahead logging lets
     readers and the writer run side by side, and SQLite's default full synchronisation
     keeps every committed entry on a power loss.
+
+48. **Foreign exchange is three ledger operations.** `exchange.lock`, `exchange.claim` and
+    `exchange.refund` are hashed timelocks: a lock is a transfer that stops halfway, with the
+    same signature and nonce rules. Two economies exchange by locking under one hashlock, so
+    no third party holds either currency and no server needs to contact or verify the other
+    economy.
+
+49. **The server sees one leg only, so the exchange agreement is the clients' business.** A
+    server cannot authenticate another economy's id, signatures or locks, so it cannot check
+    the other leg's amount or that the expiries are ordered safely. The party who locks second
+    checks the first lock and the expiries; the server checks what it can, its own lock. No
+    agreement, offer or order book is stored, and the hashlock identifies the exchange.
+
+50. **Hashlocks are not unique.** They are public, so refusing a second lock under a hashlock
+    would let anybody lock a token under it first and block the real exchange.
+
+51. **The secret is hashed as text, like every other LOGOS hash.** A secret is 32 random bytes
+    as 64 hexadecimal characters, and the hashlock is the SHA-256 of those characters, as
+    section 1.4 defines for every hash, so a client needs no second hashing rule.
+
+52. **Claims and refunds are unsigned and open to anybody.** The lock already fixes who is
+    paid, so the secret, or the passing of the expiry, is the only authority needed. A
+    recipient can be offline, and a relay can finish an exchange without any spending key.
+
+53. **The server's clock is recorded in the payload.** A claim or refund payload carries the
+    `time` the server accepted it at, so the ledger commits to it without changing the entry
+    hash, and a replay checks expiry against that time, never against the current time. A
+    lock's expiry window is only checked when a client submits it. The server can still lie
+    about time; SPEC.md 10 says so.
+
+54. **Outstanding locks are part of the state only when there are any.** A state without
+    locks keeps its old canonical JSON, so every existing checkpoint, archive and backup
+    still verifies, and no economy needs a migration.
+
+55. **Squashing deletes exchange entries like transfers.** The checkpoint's state carries
+    every outstanding lock, a lock's nonce stops it being replayed, and a claim or refund
+    needs an outstanding lock, so nothing more is needed against replay. Revealed secrets
+    are not kept past a squash: the other party reads the secret when it appears, and has
+    until its own lock's expiry, at most a day, to do so.
+
+56. **No offers, order book, scheduled refunds or exchange client in the module.** None is
+    needed to settle an exchange, and each brings spam, storage or trust problems the
+    protocol does not have to solve. Discovery happens between people, refunds are open to
+    anybody, and coordination belongs in clients.
+
+57. **Every lock signs the other half of its exchange.** `counter_economy`, `counter_server` and
+    `counter_amount` are required, so every exchange can be rebuilt from either side and its
+    rate is signed by both parties and published by two servers. Transparency is the
+    protocol's defence against extractive arbitrage: it cannot forbid arbitrage, but it removes
+    the information gaps most of it lives on. A lock is used for exchange only, so the fields
+    cost nothing.
+
+58. **The economy id identifies, the URL locates.** URLs change when an economy migrates, and a
+    URL can be forged; the economy id is the hash of a signed genesis, so nobody can fake it.
+    Clients follow migrations from the URL and check the id. A link that leads nowhere, with no
+    signed migration, tells a client something about that economy; a signed migration does not.
+
+59. **Servers never compute prices or follow counter links.** A server cannot verify the other
+    half without calling another server inside its write lock (see 45), and a price a server
+    states is only its word. Pairs of signed locks are evidence anybody can check; rates are
+    derived from them by clients and indexers.
+
+60. **Activity statistics are unsigned and say so.** `GET stats` counts by the time the server
+    stored each entry, which is cheap and useful before trading with an economy. Internal
+    activity is far harder to fake than exchange volume, which wash trades inflate for free.
+    Anything that needs proof replays the ledger.
+
+61. **The genesis names the economy's home server.** An economy id identifies a genesis, not a
+    server: replicas and restores copy an economy with its id, and so can anybody else. Without
+    a signed home, a copy could accept locks of tokens already spent where the economy lives,
+    and pass a client's checks. With `server` in the genesis, the home follows from signed data
+    alone: the genesis, then every majority-approved migration. It is required, so module
+    version 1.2.0 does not replay a genesis from an earlier version; backward compatibility
+    with those, if anybody needs it, is a later decision.
+
+62. **The server does not check that a genesis names itself.** Behind proxies and load
+    balancers a server cannot reliably know its public URL, and a check would only stop a
+    founder's own mistake. Clients check the home, which is what protects them.
